@@ -1,4 +1,4 @@
-const API = "https://api.jikan.moe/v4";
+const API = "https://api.tenrai.org/v1";
 const resultsEl = document.getElementById("results");
 const statusEl = document.getElementById("status");
 const loadMoreBtn = document.getElementById("loadMoreBtn");

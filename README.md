@@ -1,6 +1,6 @@
 # 🎌 Anime Recommendation App
 
-A live anime recommendation web app powered by the free [Jikan API](https://jikan.moe/), which provides MyAnimeList data. No API key is needed, and new or upcoming anime appear automatically.
+A live anime recommendation web app powered by the free [Tenrai API](https://tenrai.org/), which provides MyAnimeList data. No API key is needed, and new or upcoming anime appear automatically.
 
 ## Features
 - 🆕 New This Season and 🔜 Upcoming anime, updated automatically
@@ -15,10 +15,10 @@ A live anime recommendation web app powered by the free [Jikan API](https://jika
 - Responsive design for mobile and desktop
 
 ## How to Run
-Open `index.html` in your browser. An internet connection is required because data is fetched live from the Jikan API.
+Open `index.html` in your browser. An internet connection is required because data is fetched live from the Tenrai API.
 
 ## Built With
 - HTML
 - CSS
 - JavaScript
-- Jikan API (MyAnimeList data)
+- Tenrai API (MyAnimeList data)
