@@ -1,6 +1,6 @@
-# 🎌 Anime Recommendation App
+# 🎌 Observer
 
-A live anime recommendation web app powered by the free [Tenrai API](https://tenrai.org/), which provides MyAnimeList data. No API key is needed, and new or upcoming anime appear automatically.
+A live anime discovery web app powered by the free [Tenrai API](https://tenrai.org/), which provides MyAnimeList data. No API key is needed, and new or upcoming anime appear automatically.
 
 ## Features
 - 🆕 New This Season and 🔜 Upcoming anime, updated automatically
