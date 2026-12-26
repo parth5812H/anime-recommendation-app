@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Anime Recommendation App</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="app">
+  <h1>🎌 Anime Recommendation App</h1>
+  <p class="subtitle">Live anime data from MyAnimeList via the free Jikan API. New and upcoming anime appear automatically.</p>
+
+  <div class="search-row">
+    <input id="searchInput" type="search" placeholder="Search any anime name...">
+    <button id="searchBtn">🔍 Search</button>
+  </div>
+
+  <div class="moods">
+    <button data-mode="season">🆕 New This Season</button>
+    <button data-mode="upcoming">🔜 Upcoming</button>
+    <button data-mode="top">🏆 Top Rated</button>
+    <button data-mode="popular">🔥 Most Popular</button>
+    <button data-mode="isekai">🌍 Isekai</button>
+    <button data-mode="action">⚔️ Action</button>
+    <button data-mode="romcom">💖 Rom-Com</button>
+    <button data-mode="dark">🌑 Dark</button>
+    <button id="randomBtn">🎲 Surprise Me</button>
+  </div>
+
+  <label class="hide-watched"><input type="checkbox" id="hideWatched"> Hide watched anime</label>
+  <p id="status" class="status"></p>
+  <section id="results" class="results"></section>
+  <button id="loadMoreBtn" class="load-more" hidden>Load More Anime</button>
+</main>
+<script src="script.js"></script>
+</body>
+</html>

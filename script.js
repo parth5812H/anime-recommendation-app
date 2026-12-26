@@ -1,0 +1,131 @@
+const API = "https://api.jikan.moe/v4";
+const resultsEl = document.getElementById("results");
+const statusEl = document.getElementById("status");
+const loadMoreBtn = document.getElementById("loadMoreBtn");
+const hideWatchedEl = document.getElementById("hideWatched");
+const searchInput = document.getElementById("searchInput");
+
+let currentUrl = "";
+let currentPage = 1;
+let hasNextPage = false;
+let currentItems = [];
+
+const watched = new Set(JSON.parse(localStorage.getItem("watchedAnime") || "[]"));
+
+const modes = {
+  season: () => `${API}/seasons/now?sfw=true&limit=24`,
+  upcoming: () => `${API}/seasons/upcoming?sfw=true&limit=24`,
+  top: () => `${API}/top/anime?sfw=true&limit=24`,
+  popular: () => `${API}/top/anime?filter=bypopularity&sfw=true&limit=24`,
+  isekai: () => `${API}/anime?genres=62&order_by=score&sort=desc&sfw=true&limit=24`,
+  action: () => `${API}/anime?genres=1&order_by=score&sort=desc&sfw=true&limit=24`,
+  romcom: () => `${API}/anime?genres=22,4&order_by=score&sort=desc&sfw=true&limit=24`,
+  dark: () => `${API}/anime?genres=14&order_by=score&sort=desc&sfw=true&limit=24`
+};
+
+function saveWatched() {
+  localStorage.setItem("watchedAnime", JSON.stringify([...watched]));
+}
+
+function escapeHtml(text = "") {
+  return text.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+function render() {
+  const hide = hideWatchedEl.checked;
+  const items = currentItems.filter(a => !hide || !watched.has(a.mal_id));
+  resultsEl.innerHTML = items.map(a => {
+    const title = a.title_english || a.title;
+    const img = a.images?.jpg?.large_image_url || a.images?.jpg?.image_url || "";
+    const genres = [...(a.genres || []), ...(a.themes || [])].slice(0, 3)
+      .map(g => `<span class="tag">${escapeHtml(g.name)}</span>`).join("");
+    const synopsis = a.synopsis ? escapeHtml(a.synopsis.slice(0, 180)) + "..." : "No synopsis available yet.";
+    const isWatched = watched.has(a.mal_id);
+    return `<article class="card">
+      ${img ? `<img src="${img}" alt="${escapeHtml(title)} poster" loading="lazy">` : ""}
+      <div class="card-body">
+        <div>${genres}</div>
+        <h2>${escapeHtml(title)}</h2>
+        <p class="meta">⭐ ${a.score ?? "N/A"} · ${a.year ?? a.aired?.prop?.from?.year ?? "TBA"} · ${a.episodes ?? "?"} episodes</p>
+        <p>${synopsis}</p>
+        <a href="${a.url}" target="_blank" rel="noopener">View on MyAnimeList</a>
+        <button class="watched-btn ${isWatched ? "done" : ""}" data-id="${a.mal_id}">
+          ${isWatched ? "✅ Watched" : "Mark as Watched"}
+        </button>
+      </div>
+    </article>`;
+  }).join("") || "<p>No anime found. Try another search.</p>";
+
+  document.querySelectorAll(".watched-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const id = Number(btn.dataset.id);
+      watched.has(id) ? watched.delete(id) : watched.add(id);
+      saveWatched();
+      render();
+    });
+  });
+  loadMoreBtn.hidden = !hasNextPage;
+}
+
+async function load(url, page = 1, append = false) {
+  statusEl.textContent = "Loading anime...";
+  try {
+    const joiner = url.includes("?") ? "&" : "?";
+    const res = await fetch(`${url}${joiner}page=${page}`);
+    if (!res.ok) throw new Error("API error " + res.status);
+    const json = await res.json();
+    const data = Array.isArray(json.data) ? json.data : [json.data];
+    currentItems = append ? [...currentItems, ...data] : data;
+    currentPage = page;
+    hasNextPage = Boolean(json.pagination?.has_next_page);
+    const total = json.pagination?.items?.total;
+    statusEl.textContent = total
+      ? `Showing ${currentItems.length} of ${total.toLocaleString()} anime. Use Load More for more.`
+      : `Showing ${currentItems.length} anime.`;
+    render();
+  } catch (err) {
+    statusEl.textContent = "Could not load anime right now. Please wait a few seconds and try again.";
+    console.error(err);
+  }
+}
+
+function setMode(mode, btn) {
+  document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
+  if (btn) btn.classList.add("active");
+  currentUrl = modes[mode]();
+  load(currentUrl, 1, false);
+}
+
+document.querySelectorAll("button[data-mode]").forEach(btn => {
+  btn.addEventListener("click", () => setMode(btn.dataset.mode, btn));
+});
+
+function doSearch() {
+  const q = searchInput.value.trim();
+  if (!q) return;
+  document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
+  currentUrl = `${API}/anime?q=${encodeURIComponent(q)}&order_by=score&sort=desc&sfw=true&limit=24`;
+  load(currentUrl, 1, false);
+}
+document.getElementById("searchBtn").addEventListener("click", doSearch);
+searchInput.addEventListener("keydown", e => { if (e.key === "Enter") doSearch(); });
+
+document.getElementById("randomBtn").addEventListener("click", async () => {
+  statusEl.textContent = "Picking a random anime...";
+  try {
+    const res = await fetch(`${API}/random/anime`);
+    if (!res.ok) throw new Error("API error " + res.status);
+    const json = await res.json();
+    currentItems = [json.data];
+    hasNextPage = false;
+    statusEl.textContent = "Your random pick:";
+    render();
+  } catch (err) {
+    statusEl.textContent = "Random pick failed. Try again in a few seconds.";
+  }
+});
+
+hideWatchedEl.addEventListener("change", render);
+loadMoreBtn.addEventListener("click", () => load(currentUrl, currentPage + 1, true));
+
+setMode("season", document.querySelector('[data-mode="season"]'));
