@@ -20,7 +20,9 @@ const modes = {
   isekai: () => `${API}/anime?genres=62&order_by=score&sort=desc&sfw=true&limit=24`,
   action: () => `${API}/anime?genres=1&order_by=score&sort=desc&sfw=true&limit=24`,
   romcom: () => `${API}/anime?genres=22,4&order_by=score&sort=desc&sfw=true&limit=24`,
-  dark: () => `${API}/anime?genres=14&order_by=score&sort=desc&sfw=true&limit=24`
+  dark: () => `${API}/anime?genres=14&order_by=score&sort=desc&sfw=true&limit=24`,
+  ecchi: () => `${API}/anime?genres=9&order_by=score&sort=desc&limit=24`,
+  harem: () => `${API}/anime?genres=35&order_by=score&sort=desc&limit=24`
 };
 
 function saveWatched() {
