@@ -54,6 +54,8 @@ function render() {
           <a class="watch-btn" href="https://www.crunchyroll.com/search?q=${encodeURIComponent(title)}" target="_blank" rel="noopener">▶️ Crunchyroll</a>
           <a class="watch-btn" href="https://www.netflix.com/search?q=${encodeURIComponent(title)}" target="_blank" rel="noopener">▶️ Netflix</a>
           <a class="watch-btn" href="https://www.youtube.com/results?search_query=${encodeURIComponent(title + ' anime episode 1')}" target="_blank" rel="noopener">▶️ YouTube</a>
+          <a class="watch-btn" href="https://www.primevideo.com/search?phrase=${encodeURIComponent(title)}" target="_blank" rel="noopener">▶️ Prime Video</a>
+          <a class="watch-btn" href="https://www.hotstar.com/in/explore?search_query=${encodeURIComponent(title)}" target="_blank" rel="noopener">▶️ Hotstar</a>
         </div>
         <a href="${a.url}" target="_blank" rel="noopener">View on MyAnimeList</a>
         <button class="watched-btn ${isWatched ? "done" : ""}" data-id="${a.mal_id}">
