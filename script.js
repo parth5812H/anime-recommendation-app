@@ -50,6 +50,11 @@ function render() {
         <h2>${escapeHtml(title)}</h2>
         <p class="meta">⭐ ${a.score ?? "N/A"} · ${a.year ?? a.aired?.prop?.from?.year ?? "TBA"} · ${a.episodes ?? "?"} episodes</p>
         <p>${synopsis}</p>
+        <div class="watch-row">
+          <a class="watch-btn" href="https://www.crunchyroll.com/search?q=${encodeURIComponent(title)}" target="_blank" rel="noopener">▶️ Crunchyroll</a>
+          <a class="watch-btn" href="https://www.netflix.com/search?q=${encodeURIComponent(title)}" target="_blank" rel="noopener">▶️ Netflix</a>
+          <a class="watch-btn" href="https://www.youtube.com/results?search_query=${encodeURIComponent(title + ' anime episode 1')}" target="_blank" rel="noopener">▶️ YouTube</a>
+        </div>
         <a href="${a.url}" target="_blank" rel="noopener">View on MyAnimeList</a>
         <button class="watched-btn ${isWatched ? "done" : ""}" data-id="${a.mal_id}">
           ${isWatched ? "✅ Watched" : "Mark as Watched"}
