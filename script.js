@@ -89,9 +89,41 @@ async function load(url, page = 1, append = false) {
   }
 }
 
+
+// Popular anime with official English dubs (MyAnimeList IDs)
+const DUB_IDS = [16498,5114,1535,9253,11061,30276,40748,38000,31964,21,20,1735,813,23755,28977,20583,9919,1575,30,199,13601,9989,11757,21881,30831,35760,38691,40028,4224,6702,34572,31240,37521,39535,48661,52991,52299,44511,47778,41467,50265,47917,51179,49387,48583,52034,51009,54898];
+let dubCache = null;
+async function loadDub() {
+  statusEl.textContent = "Loading English dub anime...";
+  try {
+    if (!dubCache) {
+      const results = [];
+      for (let i = 0; i < DUB_IDS.length; i += 8) {
+        const batch = DUB_IDS.slice(i, i + 8);
+        const items = await Promise.all(batch.map(async id => {
+          const res = await fetch(`${API}/anime/${id}`);
+          if (!res.ok) return null;
+          const json = await res.json();
+          return json.data;
+        }));
+        results.push(...items.filter(Boolean));
+      }
+      dubCache = results;
+    }
+    currentItems = dubCache;
+    hasNextPage = false;
+    statusEl.textContent = `Showing ${currentItems.length} popular anime with English dub.`;
+    render();
+  } catch (err) {
+    statusEl.textContent = "Could not load English dub anime right now. Please try again.";
+    console.error(err);
+  }
+}
+
 function setMode(mode, btn) {
   document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
   if (btn) btn.classList.add("active");
+  if (mode === "dub") { loadDub(); return; }
   currentUrl = modes[mode]();
   load(currentUrl, 1, false);
 }
