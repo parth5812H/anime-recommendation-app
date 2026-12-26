@@ -4,13 +4,20 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Observer</title>
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 <main class="app">
   <span class="badge">✨ Live Anime Finder</span>
   <h1>🎌 Observer</h1>
   <p class="creator">Made by Parth Kakkar</p>
+
+  <nav class="topnav">
+    <button id="homeBtn">🏠 Home</button>
+    <button id="watchedListBtn">✅ My Watched List</button>
+    <button id="loginBtn">👤 Login</button>
+  </nav>
+  <p id="userBar" class="user-bar" hidden></p>
 
   <div class="search-row">
     <input id="searchInput" type="search" placeholder="Search any anime name...">
@@ -36,8 +43,19 @@
   <p id="status" class="status"></p>
   <section id="results" class="results"></section>
   <button id="loadMoreBtn" class="load-more" hidden>Load More Anime</button>
+  <div id="loginModal" class="modal" hidden>
+    <div class="modal-card">
+      <h2>👤 Login to Observer</h2>
+      <p class="modal-note">Demo login — your name is saved only in this browser.</p>
+      <input id="loginName" type="text" placeholder="Your name">
+      <input id="loginEmail" type="email" placeholder="Email">
+      <input id="loginPass" type="password" placeholder="Password">
+      <button id="doLoginBtn" class="login-submit">Login</button>
+      <button id="closeLoginBtn" class="login-close">Close</button>
+    </div>
+  </div>
 <footer>Made with ❤️ by <strong>Parth Kakkar</strong> · Data from MyAnimeList via Tenrai API</footer>
 </main>
-<script src="script.js?v=10"></script>
+<script src="script.js?v=11"></script>
 </body>
 </html>

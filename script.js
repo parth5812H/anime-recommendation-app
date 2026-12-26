@@ -70,6 +70,8 @@ function render() {
       const id = Number(btn.dataset.id);
       watched.has(id) ? watched.delete(id) : watched.add(id);
       saveWatched();
+      const found = currentItems.find(a => a.mal_id === id);
+      if (found) saveWatchedData(found);
       render();
     });
   });
@@ -170,3 +172,57 @@ hideWatchedEl.addEventListener("change", render);
 loadMoreBtn.addEventListener("click", () => load(currentUrl, currentPage + 1, true));
 
 setMode("season", document.querySelector('[data-mode="season"]'));
+
+// Home, Watched List and demo Login
+const watchedData = () => JSON.parse(localStorage.getItem("watchedAnimeData") || "{}");
+function saveWatchedData(a){
+  const d = watchedData();
+  if (watched.has(a.mal_id)) d[a.mal_id] = a; else delete d[a.mal_id];
+  localStorage.setItem("watchedAnimeData", JSON.stringify(d));
+}
+document.getElementById("homeBtn").addEventListener("click", () => {
+  searchInput.value = "";
+  hideWatchedEl.checked = false;
+  setMode("season", document.querySelector('[data-mode="season"]'));
+  window.scrollTo({top:0, behavior:"smooth"});
+});
+document.getElementById("watchedListBtn").addEventListener("click", () => {
+  document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
+  const items = Object.values(watchedData());
+  currentItems = items;
+  hasNextPage = false;
+  statusEl.textContent = items.length
+    ? `✅ Your Watched List — ${items.length} anime`
+    : "Your watched list is empty. Mark some anime as Watched first.";
+  render();
+  window.scrollTo({top:0, behavior:"smooth"});
+});
+const loginModal = document.getElementById("loginModal");
+const userBar = document.getElementById("userBar");
+function refreshUser(){
+  const user = JSON.parse(localStorage.getItem("observerUser") || "null");
+  if (user) {
+    userBar.hidden = false;
+    userBar.innerHTML = `👋 Welcome, <strong>${escapeHtml(user.name)}</strong> <button id="logoutBtn" class="logout-btn">Logout</button>`;
+    document.getElementById("loginBtn").textContent = "👤 " + user.name;
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      localStorage.removeItem("observerUser"); refreshUser();
+    });
+  } else {
+    userBar.hidden = true;
+    document.getElementById("loginBtn").textContent = "👤 Login";
+  }
+}
+document.getElementById("loginBtn").addEventListener("click", () => { loginModal.hidden = false; });
+document.getElementById("closeLoginBtn").addEventListener("click", () => { loginModal.hidden = true; });
+loginModal.addEventListener("click", e => { if (e.target === loginModal) loginModal.hidden = true; });
+document.getElementById("doLoginBtn").addEventListener("click", () => {
+  const name = document.getElementById("loginName").value.trim();
+  const email = document.getElementById("loginEmail").value.trim();
+  if (!name || !email) { alert("Please enter your name and email."); return; }
+  localStorage.setItem("observerUser", JSON.stringify({name, email}));
+  loginModal.hidden = true;
+  refreshUser();
+  statusEl.textContent = `Welcome to Observer, ${name}!`;
+});
+refreshUser();

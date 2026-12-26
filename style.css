@@ -56,3 +56,15 @@ footer strong{color:#fde68a}
 .watch-row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 10px}
 .watch-btn{background:linear-gradient(135deg,#16a34a,#22c55e);color:#fff!important;padding:8px 13px;border-radius:999px;font-size:13px;font-weight:700;text-decoration:none!important;transition:.2s}
 .watch-btn:hover{transform:translateY(-2px);box-shadow:0 8px 18px rgba(34,197,94,.35)}
+
+.topnav{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:18px 0 6px}
+.user-bar{color:#fde68a;font-weight:600}
+.logout-btn{padding:6px 14px;font-size:13px;margin-left:8px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;z-index:50;padding:18px}
+.modal[hidden]{display:none}
+.modal-card{background:#111827;border:1px solid rgba(255,255,255,.15);border-radius:20px;padding:28px;width:min(380px,100%);text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.6)}
+.modal-card h2{margin:0 0 6px}
+.modal-note{color:#a5b4fc;font-size:13px;margin:0 0 16px}
+.modal-card input{width:100%;padding:13px 16px;margin:7px 0;border-radius:12px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.08);color:#fff;font-size:15px;outline:none}
+.login-submit{width:100%;margin-top:12px;background:linear-gradient(135deg,#16a34a,#22c55e)}
+.login-close{width:100%;margin-top:8px;background:rgba(255,255,255,.12)}
