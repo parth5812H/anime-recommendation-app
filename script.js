@@ -97,7 +97,7 @@ function render() {
         <div>${genres}</div>
         <h2>${escapeHtml(title)}</h2>
         <p class="meta">⭐ ${a.score ?? "N/A"} · ${a.year ?? a.aired?.prop?.from?.year ?? "TBA"} · ${a.episodes ?? "?"} episodes</p>
-        <p>${synopsis}</p>
+        <p class="synopsis">${synopsis}</p>
         <a href="${a.url}" target="_blank" rel="noopener">View on MyAnimeList</a>
         <button class="watched-btn ${isWatched ? "done" : ""}" data-id="${a.mal_id}">
           ${isWatched ? "✅ Watched" : "Mark as Watched"}
