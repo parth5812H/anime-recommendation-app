@@ -252,6 +252,10 @@ function doSearch() {
   load(currentUrl, 1, false);
 }
 searchInput.addEventListener("keydown", e => { if (e.key === "Enter") doSearch(); });
+const searchWrap = document.getElementById("searchWrap");
+const syncSearchPlaceholder = () => searchWrap.classList.toggle("has-value", searchInput.value.length > 0);
+searchInput.addEventListener("input", syncSearchPlaceholder);
+syncSearchPlaceholder();
 
 document.getElementById("randomBtn").addEventListener("click", async () => {
   currentView = "browse";
@@ -287,6 +291,7 @@ function saveWatchedData(a){
 }
 function goHome() {
   searchInput.value = "";
+  if (typeof syncSearchPlaceholder === "function") syncSearchPlaceholder();
   hideWatchedEl.checked = false;
   setMode("season", document.querySelector('[data-mode="season"]'));
   window.scrollTo({top:0, behavior:"smooth"});
