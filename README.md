@@ -11,6 +11,7 @@ A live anime discovery web app powered by the free [Tenrai API](https://tenrai.o
 - Poster, score, year, episode count and synopsis on every card
 - ✅ Mark as Watched, 👀 Currently Watching with episode progress (+ / − per anime), and ❤️ Favourites, saved in the browser with localStorage
 - 📥 Import a pasted anime list into Watched or Currently Watching (a count like “7 ep” sets the starting episode)
+- 🏁 Finishing the last episode in Currently Watching (or importing a completed count) moves the anime to Watched automatically
 - 🔐 Real account login (Firebase Auth) — Watched, Currently Watching and Favourites sync across devices with Cloud Firestore
 - 📄 Pagination bar to browse thousands of anime
 - 🙈 Hide watched anime

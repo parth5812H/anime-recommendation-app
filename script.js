@@ -72,6 +72,47 @@ function updateDrawerCount(id, n){
 function updateWatchedBtn(){ updateDrawerCount("watchedCount", watched.size); }
 function updateWatchingBtn(){ updateDrawerCount("watchingCount", watching.size); }
 function updateFavBtn(){ updateDrawerCount("favCount", favourites.size); }
+
+// v57: small toast + auto-move a finished anime from Watching to Watched
+let toastTimer = null;
+function showToast(message){
+  let el = document.getElementById("observerToast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "observerToast";
+    el.className = "observer-toast";
+    el.setAttribute("role", "status");
+    el.setAttribute("aria-live", "polite");
+    document.body.appendChild(el);
+  }
+  el.textContent = message;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+}
+function moveWatchingToWatched(anime){
+  const id = Number(anime?.mal_id);
+  if (!id || !watching.has(id)) return false;
+  const stored = watchingData()[id];
+  const item = anime && anime.title ? anime : (stored || anime);
+  watching.delete(id);
+  const wd = watchingData();
+  delete wd[id];
+  localStorage.setItem("watchingAnimeData", JSON.stringify(wd));
+  saveWatching();
+  watched.add(id);
+  if (item) {
+    const copy = {...pruneAnime(item)};
+    delete copy.currentEpisode;
+    saveWatchedData(copy);
+  }
+  saveWatched();
+  updateWatchingBtn();
+  updateWatchedBtn();
+  const title = item?.title_english || item?.title || "Anime";
+  showToast(`Moved to Watched: ${title}`);
+  return true;
+}
 function setDrawerActive(id){
   document.querySelectorAll(".drawer-nav .drawer-item").forEach(b => {
     const on = b.id === id;
@@ -229,6 +270,11 @@ function render() {
       else if (found) d[id] = {...pruneAnime(found), currentEpisode: ep};
       localStorage.setItem("watchingAnimeData", JSON.stringify(d));
       scheduleCloudSave();
+      if (total !== null && ep >= total) {
+        moveWatchingToWatched(found || d[id]);
+        if (currentView === "watching") showWatching(); else render();
+        return;
+      }
       const row = btn.closest(".episode-progress");
       if (row) {
         row.querySelector("[data-ep-value]").textContent = ep;
@@ -835,11 +881,12 @@ async function searchImportAnime(name) {
   }
   return [];
 }
-function showImportSummary(added, already, notFound, stopped) {
+function showImportSummary(added, already, notFound, stopped, moved = 0) {
   importSummaryEl.hidden = false;
   importSummaryEl.innerHTML =
     `<p>${stopped ? "Import stopped. " : "Import complete. "}` +
-    `<strong>Added ${added}</strong> · Already there ${already} · Not found ${notFound.length}</p>` +
+    `<strong>Added ${added}</strong> · Already there ${already} · Not found ${notFound.length}` +
+    (moved ? ` · Moved to Watched ${moved}` : "") + `</p>` +
     (notFound.length
       ? `<p class="import-notfound-title">Not found — check the spelling and try again:</p>` +
         `<ul class="import-notfound">${notFound.map(n => `<li>${escapeHtml(n)}</li>`).join("")}</ul>`
@@ -880,12 +927,13 @@ async function importAnimeList() {
   if (importTargetEl) importTargetEl.disabled = true;
   importProgressEl.hidden = false;
 
-  let added = 0, already = 0;
+  let added = 0, already = 0, movedToWatched = 0;
   const notFound = [];
   const data = target === "watching" ? watchingData() : watchedData();
   const dataKey = target === "watching" ? "watchingAnimeData" : "watchedAnimeData";
   const idsKey = target === "watching" ? "watchingAnime" : "watchedAnime";
   const updateCount = target === "watching" ? updateWatchingBtn : updateWatchedBtn;
+  const watchedMap = target === "watching" ? watchedData() : data;
   let processed = 0;
   try {
     for (const {name, episode} of names) {
@@ -905,7 +953,19 @@ async function importAnimeList() {
           const total = Number(best.episodes) > 0 ? Number(best.episodes) : null;
           const ep = episode === null ? null
             : Math.max(0, total !== null ? Math.min(episode, total) : episode);
-          if (targetSet.has(best.mal_id)) {
+          const existingEp = target === "watching"
+            ? Math.max(Number(data[best.mal_id]?.currentEpisode) || 0, ep || 0) : 0;
+          const completed = target === "watching" && total !== null &&
+            ((ep !== null && ep >= total) || existingEp >= total);
+          if (completed) {
+            // Finished on import: straight to Watched, out of Watching.
+            if (watching.delete(best.mal_id)) delete data[best.mal_id];
+            const copy = {...pruneAnime(best)};
+            delete copy.currentEpisode;
+            if (watched.has(best.mal_id)) already++; else { watched.add(best.mal_id); added++; }
+            watchedMap[best.mal_id] = copy;
+            movedToWatched++;
+          } else if (targetSet.has(best.mal_id)) {
             already++;
             if (!data[best.mal_id]) {
               data[best.mal_id] = pruneAnime(best);
@@ -928,25 +988,38 @@ async function importAnimeList() {
       if (processed % 10 === 0) {  // keep progress safe if the tab closes mid-import
         localStorage.setItem(dataKey, JSON.stringify(data));
         localStorage.setItem(idsKey, JSON.stringify([...targetSet]));
+        if (target === "watching") {
+          localStorage.setItem("watchedAnimeData", JSON.stringify(watchedMap));
+          localStorage.setItem("watchedAnime", JSON.stringify([...watched]));
+        }
         updateCount();
       }
       if (processed < names.length && !cancelImportWatched) await importSleep(350);
     }
   } finally {
     localStorage.setItem(dataKey, JSON.stringify(data));
-    if (target === "watching") saveWatching(); else saveWatched();
+    if (target === "watching") {
+      localStorage.setItem("watchedAnimeData", JSON.stringify(watchedMap));
+      saveWatching();
+      saveWatched();
+      updateWatchedBtn();
+    } else saveWatched();
     updateCount();
-    if (currentView === target) {
-      if (target === "watching") showWatching();
-      else {
-        currentItems = Object.values(watchedData());
-        statusEl.textContent = currentItems.length
-          ? `✅ Your Watched List — ${currentItems.length} anime`
-          : "Your watched list is empty. Mark some anime as Watched first.";
-        render();
-      }
+    if (currentView === "watching") {
+      showWatching();
+    } else if (currentView === "watched") {
+      currentItems = Object.values(watchedData());
+      statusEl.textContent = currentItems.length
+        ? `✅ Your Watched List — ${currentItems.length} anime`
+        : "Your watched list is empty. Mark some anime as Watched first.";
+      render();
     } else if (currentItems.length) {
       render();
+    }
+    if (movedToWatched) {
+      showToast(movedToWatched === 1
+        ? "Moved to Watched: 1 finished anime"
+        : `Moved to Watched: ${movedToWatched} finished anime`);
     }
     importingWatched = false;
     doImportBtn.disabled = false;
@@ -957,7 +1030,7 @@ async function importAnimeList() {
     importProgressEl.textContent = cancelImportWatched
       ? `Stopped after ${processed}/${names.length}.`
       : `Done — checked ${names.length} name${names.length === 1 ? "" : "s"} for ${targetLabel}.`;
-    showImportSummary(added, already, notFound, cancelImportWatched);
+    showImportSummary(added, already, notFound, cancelImportWatched, movedToWatched);
   }
 }
 function syncImportTargetLabel() {
