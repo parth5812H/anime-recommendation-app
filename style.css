@@ -217,3 +217,19 @@ body.drawer-open{overflow:hidden}
   input[type="search"]{width:min(120px,26vw)}
   input[type="search"]:focus{width:min(160px,34vw)}
 }
+
+/* v21: Observer wordmark — logo as O + sunset italic "bserver" */
+.wordmark{display:inline-flex;align-items:center;gap:3px;line-height:1;user-select:none}
+.wordmark .app-logo{width:52px;height:52px;padding:3px;flex:0 0 auto}
+.wordmark-text{font-size:40px;font-weight:800;font-style:italic;letter-spacing:.01em;line-height:1;
+  background:linear-gradient(90deg,#f472b6,#fb923c);-webkit-background-clip:text;background-clip:text;color:transparent;
+  transform:skewX(-6deg);filter:drop-shadow(0 0 12px rgba(244,114,182,.35));padding-right:4px}
+@media (max-width:560px){
+  .topbar-left{gap:7px}
+  .wordmark{gap:2px}
+  .wordmark .app-logo{width:40px;height:40px;padding:2px}
+  .wordmark-text{font-size:27px}
+  input[type="search"]{width:min(92px,22vw);padding:12px 13px}
+  input[type="search"]:focus{width:min(128px,30vw)}
+  #searchBtn{padding:11px 10px;font-size:12px}
+}
