@@ -289,6 +289,30 @@ if (paginationEl) {
   });
 }
 
+// v62: full anime name in a bottom-left status bar on card hover
+// (like the browser/Anikoto link preview), plus native title tooltips.
+const hoverStatusEl = document.createElement("div");
+hoverStatusEl.className = "hover-status-bar";
+hoverStatusEl.setAttribute("aria-hidden", "true");
+document.body.appendChild(hoverStatusEl);
+const hoverCapable = window.matchMedia("(hover: hover) and (pointer: fine)");
+function hideHoverStatus() { hoverStatusEl.classList.remove("show"); }
+if (resultsEl) {
+  resultsEl.addEventListener("mouseover", e => {
+    if (!hoverCapable.matches) return;
+    const card = e.target.closest(".card[data-full-title]");
+    if (!card) { hideHoverStatus(); return; }
+    hoverStatusEl.textContent = card.dataset.fullTitle || "";
+    hoverStatusEl.classList.add("show");
+  });
+  resultsEl.addEventListener("mouseleave", hideHoverStatus);
+  resultsEl.addEventListener("mouseout", e => {
+    const card = e.target.closest(".card[data-full-title]");
+    if (card && !card.contains(e.relatedTarget)) hideHoverStatus();
+  });
+}
+window.addEventListener("scroll", hideHoverStatus, {passive: true});
+
 function render() {
   const hide = hideWatchedEl.checked;
   const items = currentItems.filter(a => !hide || !watched.has(a.mal_id));
@@ -305,7 +329,7 @@ function render() {
     const curEp = isWatching ? currentEpisodeOf(a.mal_id) : 0;
     const totalEp = Number(a.episodes) > 0 ? Number(a.episodes) : null;
     const heartPath = "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z";
-    return `<article class="card" style="animation-delay:${Math.min(idx, 11) * 45}ms">
+    return `<article class="card" data-full-title="${escapeHtml(title)}" style="animation-delay:${Math.min(idx, 11) * 45}ms">
       <button class="fav-btn ${isFav ? "faved" : ""}" data-fav-id="${a.mal_id}" aria-label="${isFav ? "Remove from favourites" : "Add to favourites"}" title="${isFav ? "Remove from favourites" : "Add to favourites"}">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <defs><clipPath id="heartClip-${a.mal_id}"><path d="${heartPath}"/></clipPath></defs>
@@ -315,10 +339,10 @@ function render() {
           <path class="heart-outline" d="${heartPath}"/>
         </svg>
       </button>
-      ${img ? `<img src="${img}" alt="${escapeHtml(title)} poster" loading="lazy">` : ""}
+      ${img ? `<img src="${img}" alt="${escapeHtml(title)} poster" title="${escapeHtml(title)}" loading="lazy">` : ""}
       <div class="card-body">
         <div>${genres}</div>
-        <h2>${escapeHtml(title)}</h2>
+        <h2 title="${escapeHtml(title)}">${escapeHtml(title)}</h2>
         <p class="meta">⭐ ${a.score ?? "N/A"} · ${a.year ?? a.aired?.prop?.from?.year ?? "TBA"} · ${a.episodes ?? "?"} episodes</p>
         <p class="synopsis">${synopsis}</p>
         <a href="${a.url}" target="_blank" rel="noopener">View on MyAnimeList</a>

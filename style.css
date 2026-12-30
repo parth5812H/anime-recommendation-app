@@ -816,3 +816,15 @@ footer{line-height:1.6;padding-inline:8px}
   .search-wrap{width:min(150px,100%);max-width:150px}
   .search-wrap:focus-within{width:100%;max-width:100%}
 }
+
+/* ===== v62: full-name status bar on card hover ===== */
+.hover-status-bar{position:fixed;left:0;bottom:0;z-index:9999;max-width:min(92vw,720px);
+  padding:6px 12px;background:rgba(12,12,20,.94);color:#f3f4f6;font-size:13px;line-height:1.35;
+  border:1px solid rgba(244,114,182,.35);border-left:none;border-bottom:none;
+  border-radius:0 10px 0 0;box-shadow:0 -4px 18px rgba(0,0,0,.35);
+  opacity:0;transform:translateY(6px);pointer-events:none;
+  transition:opacity .15s ease,transform .15s ease;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hover-status-bar.show{opacity:1;transform:translateY(0)}
+@media (hover:none),(pointer:coarse){.hover-status-bar{display:none}}
+@media (prefers-reduced-motion:reduce){.hover-status-bar{transition:none}}
