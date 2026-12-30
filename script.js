@@ -345,7 +345,8 @@ function refreshUser(){
     document.getElementById("loginLabel").textContent = "Login";
   }
 }
-document.getElementById("loginBtn").addEventListener("click", () => { loginModal.hidden = false; });
+document.getElementById("loginBtn").addEventListener("click", () => { loginModal.hidden = false; document.getElementById("loginName").focus(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !loginModal.hidden) loginModal.hidden = true; });
 document.getElementById("closeLoginBtn").addEventListener("click", () => { loginModal.hidden = true; });
 loginModal.addEventListener("click", e => { if (e.target === loginModal) loginModal.hidden = true; });
 document.getElementById("doLoginBtn").addEventListener("click", () => {

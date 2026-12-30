@@ -500,3 +500,9 @@ footer{line-height:1.6;padding-inline:8px}
 .drawer-nav .drawer-item:active{transform:none}
 .drawer-close::after{display:none}
 .drawer-close:hover{transform:none;box-shadow:none;filter:none}
+
+/* ===== v37: login modal fix — modal moved to body level so fixed positioning
+   is viewport-based (was trapped inside .app will-change:transform, card
+   centered in full page height, off-screen). Keep above drawer/backdrop. ===== */
+.modal{z-index:120}
+.modal-card{position:relative;z-index:1}
