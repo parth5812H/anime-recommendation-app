@@ -660,7 +660,186 @@ updateFavBtn();
 updateWatchedBtn();
 
 
-// Hamburger drawer (left sidebar): Home / Watched / Favourites / Login
+
+// ===== Import Watched List (v55) =====
+const importModal = document.getElementById("importModal");
+const importTextEl = document.getElementById("importText");
+const importProgressEl = document.getElementById("importProgress");
+const importSummaryEl = document.getElementById("importSummary");
+const doImportBtn = document.getElementById("doImportBtn");
+const closeImportBtn = document.getElementById("closeImportBtn");
+let importingWatched = false;
+let cancelImportWatched = false;
+
+function cleanImportName(line) {
+  let name = String(line || "").trim();
+  name = name.replace(/^[-*•\d.)\s]+/, "");                 // bullets / numbering
+  name = name.replace(/\s*\[[^\]]*\]\s*$/g, "");           // [movie] etc.
+  name = name.replace(/\s+\d+\s*(?:ep|eps|episode|episodes)\b.*$/i, ""); // "7 ep friday .."
+  name = name.replace(/\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b.*$/i, "");
+  name = name.replace(/[\s.]+$/g, "").trim();
+  return name;
+}
+function normalizeImportTitle(text) {
+  return String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+function importTitleScore(query, candidate) {
+  const qFull = normalizeImportTitle(query);
+  const qBase = qFull.replace(/\bs\d+\b/g, " ").replace(/\b(?:season|part)\b/g, " ")
+    .replace(/\s+/g, " ").trim();
+  const queries = [...new Set([qFull, qBase].filter(Boolean))];
+  const titles = [candidate.title_english, candidate.title, candidate.title_japanese,
+    ...(candidate.title_synonyms || [])].filter(Boolean);
+  let best = 0;
+  for (const q of queries) {
+  for (const title of titles) {
+    const t = normalizeImportTitle(title);
+    if (!t) continue;
+    if (t === q) return 1;
+    const qTokens = new Set(q.split(" ").filter(Boolean));
+    const tTokens = new Set(t.split(" ").filter(Boolean));
+    let common = 0;
+    qTokens.forEach(token => { if (tTokens.has(token)) common++; });
+    let score = common / Math.max(qTokens.size, tTokens.size, 1);
+    const qCompact = q.replace(/ /g, ""), tCompact = t.replace(/ /g, "");
+    if (tCompact.includes(qCompact) || qCompact.includes(tCompact)) score = Math.max(score, 0.82);
+    else if (t.startsWith(q) || q.startsWith(t)) score = Math.max(score, 0.75);
+    best = Math.max(best, score);
+  }
+  }
+  return best;
+}
+const importSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function searchImportAnime(name) {
+  const url = `${API}/anime?q=${encodeURIComponent(name)}&limit=5&order_by=members&sort=desc`;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await fetch(url);
+    if (res.ok) {
+      const json = await res.json();
+      return Array.isArray(json.data) ? json.data : [];
+    }
+    if ((res.status === 429 || res.status >= 500) && attempt === 0) {
+      await importSleep(1300);
+      continue;
+    }
+    throw new Error("API error " + res.status);
+  }
+  return [];
+}
+function showImportSummary(added, already, notFound, stopped) {
+  importSummaryEl.hidden = false;
+  importSummaryEl.innerHTML =
+    `<p>${stopped ? "Import stopped. " : "Import complete. "}` +
+    `<strong>Added ${added}</strong> · Already there ${already} · Not found ${notFound.length}</p>` +
+    (notFound.length
+      ? `<p class="import-notfound-title">Not found — check the spelling and try again:</p>` +
+        `<ul class="import-notfound">${notFound.map(n => `<li>${escapeHtml(n)}</li>`).join("")}</ul>`
+      : "");
+}
+async function importWatchedList() {
+  if (importingWatched) return;
+  const seen = new Set();
+  const names = [];
+  for (const line of importTextEl.value.split(/\r?\n/)) {
+    const name = cleanImportName(line);
+    const key = name.toLowerCase();
+    if (name && !seen.has(key)) { seen.add(key); names.push(name); }
+  }
+  importSummaryEl.hidden = true;
+  importSummaryEl.innerHTML = "";
+  if (!names.length) {
+    importProgressEl.hidden = false;
+    importProgressEl.textContent = "Paste at least one anime name first (one per line).";
+    importTextEl.focus();
+    return;
+  }
+  importingWatched = true;
+  cancelImportWatched = false;
+  doImportBtn.disabled = true;
+  doImportBtn.textContent = "Importing...";
+  closeImportBtn.textContent = "Cancel import";
+  importTextEl.disabled = true;
+  importProgressEl.hidden = false;
+
+  let added = 0, already = 0;
+  const notFound = [];
+  const data = watchedData();
+  let processed = 0;
+  try {
+    for (const name of names) {
+      if (cancelImportWatched) break;
+      processed++;
+      importProgressEl.textContent = `Importing ${processed}/${names.length}... ${name}`;
+      try {
+        const results = await searchImportAnime(name);
+        let best = null, bestScore = 0;
+        for (const candidate of results) {
+          const score = importTitleScore(name, candidate);
+          if (score > bestScore) { bestScore = score; best = candidate; }
+        }
+        if (!best || bestScore < 0.34) {
+          notFound.push(name);
+        } else if (watched.has(best.mal_id)) {
+          already++;
+          if (!data[best.mal_id]) data[best.mal_id] = pruneAnime(best);
+        } else {
+          watched.add(best.mal_id);
+          data[best.mal_id] = pruneAnime(best);
+          added++;
+        }
+      } catch (err) {
+        console.error("Import search failed", name, err);
+        notFound.push(name);
+      }
+      if (processed % 10 === 0) {  // keep progress safe if the tab closes mid-import
+        localStorage.setItem("watchedAnimeData", JSON.stringify(data));
+        localStorage.setItem("watchedAnime", JSON.stringify([...watched]));
+        updateWatchedBtn();
+      }
+      if (processed < names.length && !cancelImportWatched) await importSleep(350);
+    }
+  } finally {
+    localStorage.setItem("watchedAnimeData", JSON.stringify(data));
+    saveWatched();               // localStorage + Firestore sync when logged in
+    updateWatchedBtn();
+    if (currentView === "watched") {
+      currentItems = Object.values(watchedData());
+      statusEl.textContent = currentItems.length
+        ? `✅ Your Watched List — ${currentItems.length} anime`
+        : "Your watched list is empty. Mark some anime as Watched first.";
+      render();
+    } else if (currentItems.length) {
+      render();
+    }
+    importingWatched = false;
+    doImportBtn.disabled = false;
+    doImportBtn.textContent = "Import to Watched";
+    closeImportBtn.textContent = "Close";
+    importTextEl.disabled = false;
+    importProgressEl.textContent = cancelImportWatched
+      ? `Stopped after ${processed}/${names.length}.`
+      : `Done — checked ${names.length} name${names.length === 1 ? "" : "s"}.`;
+    showImportSummary(added, already, notFound, cancelImportWatched);
+  }
+}
+document.getElementById("importBtn").addEventListener("click", () => {
+  importModal.hidden = false;
+  importTextEl.focus();
+});
+doImportBtn.addEventListener("click", importWatchedList);
+closeImportBtn.addEventListener("click", () => {
+  if (importingWatched) { cancelImportWatched = true; closeImportBtn.textContent = "Stopping..."; }
+  else importModal.hidden = true;
+});
+importModal.addEventListener("click", e => {
+  if (e.target === importModal && !importingWatched) importModal.hidden = true;
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && !importModal.hidden && !importingWatched) importModal.hidden = true;
+});
+
+
+// Hamburger drawer (left sidebar): Home / Watched / Favourites / Import / Login
 (function sideDrawer(){
   const drawer = document.getElementById("sideDrawer");
   const backdrop = document.getElementById("drawerBackdrop");
