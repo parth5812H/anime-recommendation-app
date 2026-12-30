@@ -519,3 +519,18 @@ footer{line-height:1.6;padding-inline:8px}
   box-shadow:0 0 0 1px rgba(236,72,153,.35),0 10px 24px rgba(34,197,94,.35)}
 .moods button:focus-visible{outline:2px solid rgba(244,114,182,.9);outline-offset:2px}
 
+
+/* ===== v43: search clear (x) vertical centering fix =====
+   Global button:hover{transform:translateY(-2px)} (specificity 0,1,1)
+   overrode .search-clear{transform:translateY(-50%)} (0,1,0), dropping
+   the x by half its height on hover so it sat low over the bottom edge. */
+.search-clear{margin:0;top:50%;transform:translateY(-50%)}
+.search-clear:hover{transform:translateY(-50%);box-shadow:none;filter:none;
+  background:rgba(245,116,177,.16)}
+.search-clear:active{transform:translateY(-50%) scale(.92);box-shadow:none;filter:none}
+.search-clear::after{display:none}
+.search-clear:focus-visible{outline:2px solid rgba(244,114,182,.9);outline-offset:1px}
+@media (max-width:640px){
+  .search-clear{right:7px;top:50%;transform:translateY(-50%)}
+  .search-clear:hover,.search-clear:active{transform:translateY(-50%)}
+}
