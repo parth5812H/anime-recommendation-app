@@ -11,6 +11,8 @@ let hasNextPage = false;
 let currentItems = [];
 
 const watched = new Set(JSON.parse(localStorage.getItem("watchedAnime") || "[]"));
+const favourites = new Set(JSON.parse(localStorage.getItem("favouriteAnime") || "[]"));
+let currentView = "browse";
 
 const modes = {
   season: () => `${API}/seasons/now?sfw=true&limit=24`,
@@ -28,6 +30,36 @@ const modes = {
 function saveWatched() {
   localStorage.setItem("watchedAnime", JSON.stringify([...watched]));
 }
+function saveFavourites() {
+  localStorage.setItem("favouriteAnime", JSON.stringify([...favourites]));
+}
+const favouriteData = () => JSON.parse(localStorage.getItem("favouriteAnimeData") || "{}");
+function saveFavouriteData(a){
+  const d = favouriteData();
+  if (favourites.has(a.mal_id)) d[a.mal_id] = a; else delete d[a.mal_id];
+  localStorage.setItem("favouriteAnimeData", JSON.stringify(d));
+}
+function updateFavBtn(){
+  const btn = document.getElementById("favListBtn");
+  if (btn) btn.textContent = favourites.size ? `❤️ Favourites (${favourites.size})` : "❤️ Favourites";
+}
+
+// Skeleton handoff: shimmering placeholder cards while loading
+function showSkeletons(count = 8, append = false){
+  const sk = Array.from({length: count}, () => `<article class="card skeleton-card" aria-hidden="true">
+      <div class="sk sk-img"></div>
+      <div class="card-body">
+        <div class="sk-tags"><div class="sk sk-tag"></div><div class="sk sk-tag"></div></div>
+        <div class="sk sk-line sk-title"></div>
+        <div class="sk sk-line sk-short"></div>
+        <div class="sk sk-line"></div>
+        <div class="sk sk-line" style="width:85%"></div>
+      </div>
+    </article>`).join("");
+  if (append) resultsEl.insertAdjacentHTML("beforeend", sk);
+  else resultsEl.innerHTML = sk;
+  resultsEl.classList.remove("handoff");
+}
 
 function escapeHtml(text = "") {
   return text.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -36,14 +68,26 @@ function escapeHtml(text = "") {
 function render() {
   const hide = hideWatchedEl.checked;
   const items = currentItems.filter(a => !hide || !watched.has(a.mal_id));
-  resultsEl.innerHTML = items.map(a => {
+  resultsEl.classList.add("handoff");
+  resultsEl.innerHTML = items.map((a, idx) => {
     const title = a.title_english || a.title;
     const img = a.images?.jpg?.large_image_url || a.images?.jpg?.image_url || "";
     const genres = [...(a.genres || []), ...(a.themes || [])].slice(0, 3)
       .map(g => `<span class="tag">${escapeHtml(g.name)}</span>`).join("");
     const synopsis = a.synopsis ? escapeHtml(a.synopsis.slice(0, 180)) + "..." : "No synopsis available yet.";
     const isWatched = watched.has(a.mal_id);
-    return `<article class="card">
+    const isFav = favourites.has(a.mal_id);
+    const heartPath = "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z";
+    return `<article class="card" style="animation-delay:${Math.min(idx, 11) * 45}ms">
+      <button class="fav-btn ${isFav ? "faved" : ""}" data-fav-id="${a.mal_id}" aria-label="${isFav ? "Remove from favourites" : "Add to favourites"}" title="${isFav ? "Remove from favourites" : "Add to favourites"}">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <defs><clipPath id="heartClip-${a.mal_id}"><path d="${heartPath}"/></clipPath></defs>
+          <g clip-path="url(#heartClip-${a.mal_id})">
+            <path class="liquid" d="M-4 25 Q 0 21.5 4 25 T 12 25 T 20 25 T 28 25 V 50 H -4 Z" fill="#ec4899"/>
+          </g>
+          <path class="heart-outline" d="${heartPath}"/>
+        </svg>
+      </button>
       ${img ? `<img src="${img}" alt="${escapeHtml(title)} poster" loading="lazy">` : ""}
       <div class="card-body">
         <div>${genres}</div>
@@ -75,11 +119,30 @@ function render() {
       render();
     });
   });
+  document.querySelectorAll(".fav-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const id = Number(btn.dataset.favId);
+      const nowFav = !favourites.has(id);
+      nowFav ? favourites.add(id) : favourites.delete(id);
+      saveFavourites();
+      const found = currentItems.find(a => a.mal_id === id);
+      if (found) saveFavouriteData(found);
+      btn.classList.toggle("faved", nowFav);
+      btn.classList.remove("pop"); void btn.offsetWidth; btn.classList.add("pop");
+      btn.setAttribute("aria-label", nowFav ? "Remove from favourites" : "Add to favourites");
+      updateFavBtn();
+      if (!nowFav && currentView === "favourites") {
+        // let the liquid drain, then hand off to the updated list
+        setTimeout(() => showFavourites(), 700);
+      }
+    });
+  });
   loadMoreBtn.hidden = !hasNextPage;
 }
 
 async function load(url, page = 1, append = false) {
-  statusEl.textContent = "Loading anime...";
+  statusEl.textContent = "";
+  showSkeletons(append ? 4 : 8, append);
   try {
     const joiner = url.includes("?") ? "&" : "?";
     const res = await fetch(`${url}${joiner}page=${page}`);
@@ -95,6 +158,8 @@ async function load(url, page = 1, append = false) {
       : `Showing ${currentItems.length} anime.`;
     render();
   } catch (err) {
+    if (!append) resultsEl.innerHTML = "";
+    else resultsEl.querySelectorAll(".skeleton-card").forEach(el => el.remove());
     statusEl.textContent = "Could not load anime right now. Please wait a few seconds and try again.";
     console.error(err);
   }
@@ -105,7 +170,8 @@ async function load(url, page = 1, append = false) {
 const DUB_IDS = [16498,5114,1535,9253,11061,30276,40748,38000,31964,21,20,1735,813,23755,28977,20583,9919,1575,30,199,13601,9989,11757,21881,30831,35760,38691,40028,4224,6702,34572,31240,37521,39535,48661,52991,52299,44511,47778,41467,50265,47917,51179,49387,48583,52034,51009,54898];
 let dubCache = null;
 async function loadDub() {
-  statusEl.textContent = "Loading English dub anime...";
+  statusEl.textContent = "";
+  showSkeletons(8);
   try {
     if (!dubCache) {
       const results = [];
@@ -126,6 +192,7 @@ async function loadDub() {
     statusEl.textContent = `Showing ${currentItems.length} popular anime with English dub.`;
     render();
   } catch (err) {
+    resultsEl.innerHTML = "";
     statusEl.textContent = "Could not load English dub anime right now. Please try again.";
     console.error(err);
   }
@@ -157,6 +224,7 @@ window.addEventListener("resize", syncGlide);
 window.addEventListener("load", syncGlide);
 
 function setMode(mode, btn) {
+  currentView = "browse";
   document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
   if (btn) btn.classList.add("active");
   moveGlide(btn);
@@ -170,6 +238,7 @@ document.querySelectorAll("button[data-mode]").forEach(btn => {
 });
 
 function doSearch() {
+  currentView = "browse";
   const q = searchInput.value.trim();
   if (!q) return;
   document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
@@ -181,9 +250,11 @@ document.getElementById("searchBtn").addEventListener("click", doSearch);
 searchInput.addEventListener("keydown", e => { if (e.key === "Enter") doSearch(); });
 
 document.getElementById("randomBtn").addEventListener("click", async () => {
+  currentView = "browse";
   document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
   hideGlide();
-  statusEl.textContent = "Picking a random anime...";
+  statusEl.textContent = "";
+  showSkeletons(4);
   try {
     const res = await fetch(`${API}/random/anime`);
     if (!res.ok) throw new Error("API error " + res.status);
@@ -193,6 +264,7 @@ document.getElementById("randomBtn").addEventListener("click", async () => {
     statusEl.textContent = "Your random pick:";
     render();
   } catch (err) {
+    resultsEl.innerHTML = "";
     statusEl.textContent = "Random pick failed. Try again in a few seconds.";
   }
 });
@@ -216,6 +288,7 @@ document.getElementById("homeBtn").addEventListener("click", () => {
   window.scrollTo({top:0, behavior:"smooth"});
 });
 document.getElementById("watchedListBtn").addEventListener("click", () => {
+  currentView = "watched";
   document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
   hideGlide();
   const items = Object.values(watchedData());
@@ -256,3 +329,65 @@ document.getElementById("doLoginBtn").addEventListener("click", () => {
   statusEl.textContent = `Welcome to Observer, ${name}!`;
 });
 refreshUser();
+
+// Favourites list
+function showFavourites(){
+  currentView = "favourites";
+  document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
+  hideGlide();
+  const items = Object.values(favouriteData());
+  currentItems = items;
+  hasNextPage = false;
+  statusEl.textContent = items.length
+    ? `❤️ Your Favourites — ${items.length} anime`
+    : "No favourites yet. Tap the heart on any anime to add it here.";
+  render();
+}
+document.getElementById("favListBtn").addEventListener("click", () => {
+  showFavourites();
+  window.scrollTo({top:0, behavior:"smooth"});
+});
+updateFavBtn();
+
+// Elastic pull: stretch the page when pulling down at the very top, spring back on release
+(function elasticPull(){
+  const app = document.querySelector(".app");
+  let startY = null, pulling = false;
+  const MAX = 110;
+  function begin(y, target){
+    if (window.scrollY > 0) return;
+    if (target.closest("input, textarea, select")) return;
+    startY = y; pulling = false;
+    app.classList.remove("elastic-snap");
+  }
+  function move(y, ev){
+    if (startY === null) return;
+    const dy = y - startY;
+    if (dy <= 0 || window.scrollY > 0) { if (pulling) release(); return; }
+    if (dy > 8) {
+      pulling = true;
+      if (ev && ev.cancelable) ev.preventDefault();
+      const stretch = MAX * (1 - Math.exp(-dy / 160)); // rubber-band damping
+      app.style.transform = `translateY(${stretch.toFixed(1)}px)`;
+    }
+  }
+  function release(){
+    if (startY === null) return;
+    startY = null;
+    if (!pulling) return;
+    pulling = false;
+    app.classList.add("elastic-snap");
+    app.style.transform = "translateY(0)";
+    setTimeout(() => { app.classList.remove("elastic-snap"); app.style.transform = ""; }, 800);
+  }
+  document.addEventListener("touchstart", e => begin(e.touches[0].clientY, e.target), {passive:true});
+  document.addEventListener("touchmove", e => move(e.touches[0].clientY, e), {passive:false});
+  document.addEventListener("touchend", release);
+  document.addEventListener("touchcancel", release);
+  document.addEventListener("mousedown", e => {
+    if (e.target.closest("button, a, input, textarea, select, label")) return;
+    begin(e.clientY, e.target);
+  });
+  document.addEventListener("mousemove", e => { if (startY !== null && e.buttons) move(e.clientY, null); });
+  document.addEventListener("mouseup", release);
+})();
