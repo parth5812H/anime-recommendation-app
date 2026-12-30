@@ -4,28 +4,39 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Observer</title>
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 <canvas id="sakuraCanvas" aria-hidden="true"></canvas>
-<main class="app">
-  <span class="badge">✨ Live Anime Finder · アニメ</span>
-  <h1>🎌 Observer</h1>
-  <p class="jp-accent" aria-hidden="true">オブザーバー · あなたの次のアニメを見つけよう</p>
-  <p class="creator">Made by Parth Kakkar</p>
-
-  <nav class="topnav">
+<div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
+<aside id="sideDrawer" class="side-drawer" aria-hidden="true" aria-label="Menu">
+  <div class="drawer-head">
+    <span class="drawer-title">🎌 Observer</span>
+    <button id="drawerCloseBtn" class="drawer-close" aria-label="Close menu">✕</button>
+  </div>
+  <nav class="drawer-nav">
     <button id="homeBtn">🏠 Home</button>
     <button id="watchedListBtn">✅ My Watched List</button>
     <button id="favListBtn">❤️ Favourites</button>
     <button id="loginBtn">👤 Login</button>
   </nav>
   <p id="userBar" class="user-bar" hidden></p>
-
-  <div class="search-row">
-    <input id="searchInput" type="search" placeholder="Search any anime name...">
-    <button id="searchBtn">🔍 Search</button>
+  <p class="drawer-foot">🌸 Made by Parth Kakkar</p>
+</aside>
+<main class="app">
+  <div class="topbar">
+    <button id="hamburgerBtn" class="hamburger" aria-label="Open menu" aria-expanded="false" aria-controls="sideDrawer">
+      <span></span><span></span><span></span>
+    </button>
+    <div class="search-row">
+      <input id="searchInput" type="search" placeholder="Search any anime name...">
+      <button id="searchBtn">🔍 Search</button>
+    </div>
   </div>
+  <span class="badge">✨ Live Anime Finder · アニメ</span>
+  <h1>🎌 Observer</h1>
+  <p class="jp-accent" aria-hidden="true">オブザーバー · あなたの次のアニメを見つけよう</p>
+  <p class="creator">Made by Parth Kakkar</p>
 
   <div class="moods">
     <button data-mode="season">🆕 New This Season</button>
@@ -59,6 +70,6 @@
   </div>
 <footer>🌸 Made with ❤️ by <strong>Parth Kakkar</strong> · Data from MyAnimeList via Tenrai API 🌸</footer>
 </main>
-<script src="script.js?v=14"></script>
+<script src="script.js?v=15"></script>
 </body>
 </html>

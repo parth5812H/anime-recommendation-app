@@ -150,3 +150,48 @@ button:hover::after{left:130%}
 input[type="search"]:focus{border-color:#ec4899;box-shadow:0 0 0 4px rgba(236,72,153,.28),0 14px 30px rgba(0,0,0,.35),0 0 24px rgba(236,72,153,.25)}
 footer{border-top:1px solid rgba(253,164,175,.30);text-shadow:0 0 10px rgba(236,72,153,.25)}
 @media (prefers-reduced-motion:reduce){h1{animation:none}.card::before{display:none}}
+
+
+/* ===== Header layout v15: hamburger drawer left, search right ===== */
+.app{padding-top:22px}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 26px}
+.hamburger{flex:0 0 auto;width:50px;height:50px;padding:0;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
+  background:rgba(255,255,255,.08);border:1px solid rgba(253,164,175,.35);backdrop-filter:blur(8px);box-shadow:0 8px 22px rgba(0,0,0,.3)}
+.hamburger span{display:block;width:22px;height:3px;border-radius:999px;background:linear-gradient(90deg,#fda4af,#fdba74);transition:transform .35s cubic-bezier(.22,1,.36,1),opacity .25s}
+.hamburger:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(236,72,153,.35)}
+body.drawer-open .hamburger span:nth-child(1){transform:translateY(8px) rotate(45deg)}
+body.drawer-open .hamburger span:nth-child(2){opacity:0}
+body.drawer-open .hamburger span:nth-child(3){transform:translateY(-8px) rotate(-45deg)}
+.search-row{flex:1 1 auto;min-width:0;justify-content:flex-end;flex-wrap:nowrap;margin:0}
+input[type="search"]{width:min(260px,36vw);transform-origin:right center}
+input[type="search"]:focus{width:min(470px,52vw)}
+#searchBtn{flex:0 0 auto}
+.drawer-backdrop{position:fixed;inset:0;z-index:70;background:rgba(3,6,18,.62);backdrop-filter:blur(3px);opacity:0;transition:opacity .35s ease}
+.drawer-backdrop.show{opacity:1}
+.drawer-backdrop[hidden]{display:none}
+.side-drawer{position:fixed;top:0;left:0;z-index:80;height:100dvh;width:min(320px,86vw);padding:22px 18px;display:flex;flex-direction:column;gap:14px;text-align:left;
+  background:linear-gradient(165deg,rgba(30,16,54,.97),rgba(10,14,36,.97) 55%,rgba(42,10,34,.97));
+  border-right:1px solid rgba(253,164,175,.35);box-shadow:24px 0 60px rgba(0,0,0,.55);
+  transform:translateX(-105%);transition:transform .45s cubic-bezier(.22,1,.36,1);overflow-y:auto}
+.side-drawer.open{transform:translateX(0)}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:14px;border-bottom:1px solid rgba(253,164,175,.25)}
+.drawer-title{font-size:22px;font-weight:800;background:linear-gradient(92deg,#fff,#fda4af,#fdba74);-webkit-background-clip:text;background-clip:text;color:transparent}
+.drawer-close{width:40px;height:40px;padding:0;border-radius:50%;background:rgba(255,255,255,.10);font-size:16px;line-height:1}
+.drawer-nav{display:flex;flex-direction:column;gap:10px}
+.drawer-nav button{width:100%;text-align:left;padding:15px 18px;border-radius:16px;font-size:16px;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(6px)}
+.drawer-nav button:hover{background:linear-gradient(135deg,rgba(249,115,22,.85),rgba(236,72,153,.85));border-color:rgba(253,164,175,.6);transform:translateX(4px)}
+.side-drawer .user-bar{margin:4px 2px 0;line-height:1.5}
+.drawer-foot{margin-top:auto;color:var(--muted);font-size:13px;text-align:center}
+body.drawer-open{overflow:hidden}
+.modal{z-index:90}
+@media(max-width:560px){
+  .app{padding:16px 14px 52px}
+  .topbar{gap:8px;margin-bottom:20px}
+  .hamburger{width:46px;height:46px;border-radius:14px}
+  .search-row{gap:8px}
+  input[type="search"]{width:min(170px,36vw);padding:13px 16px;font-size:15px}
+  input[type="search"]:focus{width:min(240px,46vw)}
+  #searchBtn{padding:12px 13px;font-size:13px}
+}
+@media (prefers-reduced-motion:reduce){.side-drawer,.drawer-backdrop,.hamburger span{transition:none}}

@@ -39,6 +39,10 @@ function saveFavouriteData(a){
   if (favourites.has(a.mal_id)) d[a.mal_id] = a; else delete d[a.mal_id];
   localStorage.setItem("favouriteAnimeData", JSON.stringify(d));
 }
+function updateWatchedBtn(){
+  const btn = document.getElementById("watchedListBtn");
+  if (btn) btn.textContent = watched.size ? `✅ My Watched List (${watched.size})` : "✅ My Watched List";
+}
 function updateFavBtn(){
   const btn = document.getElementById("favListBtn");
   if (btn) btn.textContent = favourites.size ? `❤️ Favourites (${favourites.size})` : "❤️ Favourites";
@@ -114,6 +118,7 @@ function render() {
       const id = Number(btn.dataset.id);
       watched.has(id) ? watched.delete(id) : watched.add(id);
       saveWatched();
+      updateWatchedBtn();
       const found = currentItems.find(a => a.mal_id === id);
       if (found) saveWatchedData(found);
       render();
@@ -348,6 +353,48 @@ document.getElementById("favListBtn").addEventListener("click", () => {
   window.scrollTo({top:0, behavior:"smooth"});
 });
 updateFavBtn();
+updateWatchedBtn();
+
+
+// Hamburger drawer (left sidebar): Home / Watched / Favourites / Login
+(function sideDrawer(){
+  const drawer = document.getElementById("sideDrawer");
+  const backdrop = document.getElementById("drawerBackdrop");
+  const burger = document.getElementById("hamburgerBtn");
+  if (!drawer || !backdrop || !burger) return;
+  let hideTimer = null;
+  function openDrawer(){
+    clearTimeout(hideTimer);
+    backdrop.hidden = false;
+    requestAnimationFrame(() => {
+      backdrop.classList.add("show");
+      drawer.classList.add("open");
+    });
+    drawer.setAttribute("aria-hidden", "false");
+    burger.setAttribute("aria-expanded", "true");
+    burger.setAttribute("aria-label", "Close menu");
+    document.body.classList.add("drawer-open");
+  }
+  function closeDrawer(){
+    backdrop.classList.remove("show");
+    drawer.classList.remove("open");
+    drawer.setAttribute("aria-hidden", "true");
+    burger.setAttribute("aria-expanded", "false");
+    burger.setAttribute("aria-label", "Open menu");
+    document.body.classList.remove("drawer-open");
+    hideTimer = setTimeout(() => { backdrop.hidden = true; }, 380);
+  }
+  burger.addEventListener("click", () => {
+    drawer.classList.contains("open") ? closeDrawer() : openDrawer();
+  });
+  backdrop.addEventListener("click", closeDrawer);
+  document.getElementById("drawerCloseBtn").addEventListener("click", closeDrawer);
+  drawer.querySelectorAll(".drawer-nav button").forEach(btn =>
+    btn.addEventListener("click", closeDrawer));
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && drawer.classList.contains("open")) closeDrawer();
+  });
+})();
 
 // Elastic pull: stretch the page when pulling down at the very top, spring back on release
 (function elasticPull(){
@@ -356,6 +403,8 @@ updateFavBtn();
   const MAX = 110;
   function begin(y, target){
     if (window.scrollY > 0) return;
+    if (document.body.classList.contains("drawer-open")) return;
+    if (target.closest(".side-drawer, .drawer-backdrop, .hamburger")) return;
     if (target.closest("input, textarea, select")) return;
     startY = y; pulling = false;
     app.classList.remove("elastic-snap");
