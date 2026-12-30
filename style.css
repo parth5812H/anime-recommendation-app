@@ -266,3 +266,8 @@ body.drawer-open{overflow:hidden}
 @media (prefers-reduced-motion:reduce){
   .hide-watched,.hide-watched .toggle-track,.hide-watched .toggle-knob{transition:none}
 }
+
+/* v23: drawer title wordmark — logo as O + sunset italic "bserver" */
+.drawer-wordmark{gap:2px}
+.drawer-wordmark .app-logo{width:40px;height:40px;padding:2px;flex:0 0 auto}
+.drawer-wordmark .wordmark-text{font-size:30px}
