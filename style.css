@@ -62,9 +62,6 @@ footer{margin-top:48px;padding-top:22px;border-top:1px solid var(--border);color
 footer strong{color:#fde68a}
 @media(max-width:560px){.card img{height:280px}button{padding:11px 15px;font-size:14px}}
 
-.watch-row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 10px}
-.watch-btn{background:linear-gradient(135deg,#16a34a,#22c55e);color:#fff!important;padding:8px 13px;border-radius:999px;font-size:13px;font-weight:700;text-decoration:none!important;transition:.2s}
-.watch-btn:hover{transform:translateY(-2px);box-shadow:0 8px 18px rgba(34,197,94,.35)}
 
 .topnav{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:18px 0 6px}
 .user-bar{color:#fde68a;font-weight:600}
@@ -296,7 +293,6 @@ input[type="search"]:focus{width:min(480px,100%)}
 
 /* Touch-friendly controls everywhere */
 .moods button{min-height:44px}
-.watch-btn{display:inline-flex;align-items:center;min-height:40px}
 .watched-btn{min-height:46px}
 .hide-watched{min-height:48px;max-width:100%}
 .load-more{min-height:52px;width:min(320px,100%)}
@@ -330,8 +326,6 @@ footer{line-height:1.6;padding-inline:8px}
   .card h2{font-size:15px;margin:8px 0 4px}
   .card p{font-size:12.5px;line-height:1.45}
   .tag{font-size:10.5px;padding:3px 8px}
-  .watch-row{gap:6px;margin:9px 0 8px}
-  .watch-btn{font-size:11.5px;padding:7px 10px;min-height:38px}
   .watched-btn{font-size:13px;padding:10px 8px;margin-top:9px}
   .fav-btn{width:42px;height:42px;top:8px;right:8px}
   .moods{gap:8px;margin:8px 0 12px}
