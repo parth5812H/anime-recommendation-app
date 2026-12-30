@@ -846,3 +846,15 @@ footer{line-height:1.6;padding-inline:8px}
 @media (max-width:640px){
   .card-actions .watched-btn,.card-actions .watching-btn{font-size:13px;padding:10px 8px}
 }
+
+/* ===== v65: mobile category taps always land =====
+   Sakura canvas, glide pill, toast and status bar already ignore touches;
+   restate it here so no later overlay rule can re-block the buttons.
+   Buttons get touch-action:manipulation (no double-tap-zoom delay eating
+   the tap) and no tap highlight; the icon inside a category button never
+   becomes the tap target, and the category row sits above the canvas. */
+#sakuraCanvas,.glide-pill,.observer-toast,.hover-status-bar{pointer-events:none}
+button,a,label,.hide-watched{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.moods{position:relative;z-index:3}
+.moods button{position:relative;z-index:1;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.moods button svg,.moods button .cat-icon{pointer-events:none}

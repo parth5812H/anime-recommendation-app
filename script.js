@@ -525,7 +525,12 @@ function render() {
   renderPagination();
 }
 
+// v65: only the latest browse request may render. Rapid category taps
+// raced each other — a slower earlier fetch resolving last overwrote the
+// newer category, so the switch looked like it never happened.
+let browseRequestId = 0;
 async function load(url, page = 1) {
+  const reqId = ++browseRequestId;
   statusEl.textContent = "";
   if (paginationEl) paginationEl.hidden = true;
   showSkeletons(8);
@@ -534,6 +539,7 @@ async function load(url, page = 1) {
     const res = await fetch(`${url}${joiner}page=${page}`);
     if (!res.ok) throw new Error("API error " + res.status);
     const json = await res.json();
+    if (reqId !== browseRequestId) return; // superseded by a newer tap
     const data = Array.isArray(json.data) ? json.data : [json.data];
     currentItems = data;
     currentPage = json.pagination?.current_page || page;
@@ -545,6 +551,7 @@ async function load(url, page = 1) {
       : `Showing ${currentItems.length} anime.`;
     render();
   } catch (err) {
+    if (reqId !== browseRequestId) return; // a newer tap owns the screen
     resultsEl.innerHTML = "";
     totalPages = 1;
     if (paginationEl) { paginationEl.hidden = true; paginationEl.innerHTML = ""; }
@@ -558,6 +565,7 @@ async function load(url, page = 1) {
 const DUB_IDS = [16498,5114,1535,9253,11061,30276,40748,38000,31964,21,20,1735,813,23755,28977,20583,9919,1575,30,199,13601,9989,11757,21881,30831,35760,38691,40028,4224,6702,34572,31240,37521,39535,48661,52991,52299,44511,47778,41467,50265,47917,51179,49387,48583,52034,51009,54898];
 let dubCache = null;
 async function loadDub() {
+  const reqId = ++browseRequestId;
   statusEl.textContent = "";
   showSkeletons(8);
   try {
@@ -575,12 +583,14 @@ async function loadDub() {
       }
       dubCache = results;
     }
+    if (reqId !== browseRequestId) return; // superseded by a newer tap
     currentItems = dubCache;
     hasNextPage = false;
     totalPages = 1;
     statusEl.textContent = `Showing ${currentItems.length} popular anime with English dub.`;
     render();
   } catch (err) {
+    if (reqId !== browseRequestId) return;
     resultsEl.innerHTML = "";
     statusEl.textContent = "Could not load English dub anime right now. Please try again.";
     console.error(err);
@@ -655,6 +665,7 @@ if (searchClear) {
 }
 
 document.getElementById("randomBtn").addEventListener("click", async () => {
+  const reqId = ++browseRequestId;
   currentView = "browse";
   document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
   const randomBtn = document.getElementById("randomBtn");
@@ -666,12 +677,14 @@ document.getElementById("randomBtn").addEventListener("click", async () => {
     const res = await fetch(`${API}/random/anime`);
     if (!res.ok) throw new Error("API error " + res.status);
     const json = await res.json();
+    if (reqId !== browseRequestId) return; // superseded by a newer tap
     currentItems = [json.data];
     hasNextPage = false;
     totalPages = 1;
     statusEl.textContent = "Your random pick:";
     render();
   } catch (err) {
+    if (reqId !== browseRequestId) return;
     resultsEl.innerHTML = "";
     statusEl.textContent = "Random pick failed. Try again in a few seconds.";
   }
@@ -1521,7 +1534,12 @@ document.addEventListener("keydown", e => {
     if (window.scrollY > 0) return;
     if (document.body.classList.contains("drawer-open")) return;
     if (target.closest(".side-drawer, .drawer-backdrop, .hamburger")) return;
-    if (target.closest("input, textarea, select")) return;
+    // v65: never start a pull from a tappable control. Category buttons sit
+    // near the top (scrollY 0), so a tap with slight downward finger drift
+    // crossed the pull threshold, touchmove called preventDefault(), and
+    // the browser cancelled the click — category "sometimes" didn't switch.
+    // (The mousedown path already excluded buttons; touch did not.)
+    if (target.closest("button, a, input, textarea, select, label, [role='button']")) return;
     startY = y; pulling = false;
     app.classList.remove("elastic-snap");
   }
