@@ -256,6 +256,15 @@ const searchWrap = document.getElementById("searchWrap");
 const syncSearchPlaceholder = () => searchWrap.classList.toggle("has-value", searchInput.value.length > 0);
 searchInput.addEventListener("input", syncSearchPlaceholder);
 syncSearchPlaceholder();
+const searchClear = document.getElementById("searchClear");
+if (searchClear) {
+  searchClear.addEventListener("mousedown", e => e.preventDefault());
+  searchClear.addEventListener("click", () => {
+    searchInput.value = "";
+    syncSearchPlaceholder();
+    searchInput.focus();
+  });
+}
 
 document.getElementById("randomBtn").addEventListener("click", async () => {
   currentView = "browse";
