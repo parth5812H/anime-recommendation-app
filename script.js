@@ -39,13 +39,20 @@ function saveFavouriteData(a){
   if (favourites.has(a.mal_id)) d[a.mal_id] = a; else delete d[a.mal_id];
   localStorage.setItem("favouriteAnimeData", JSON.stringify(d));
 }
-function updateWatchedBtn(){
-  const btn = document.getElementById("watchedListBtn");
-  if (btn) btn.textContent = watched.size ? `✅ My Watched List (${watched.size})` : "✅ My Watched List";
+function updateDrawerCount(id, n){
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = n ? String(n) : "";
+  el.hidden = !n;
 }
-function updateFavBtn(){
-  const btn = document.getElementById("favListBtn");
-  if (btn) btn.textContent = favourites.size ? `❤️ Favourites (${favourites.size})` : "❤️ Favourites";
+function updateWatchedBtn(){ updateDrawerCount("watchedCount", watched.size); }
+function updateFavBtn(){ updateDrawerCount("favCount", favourites.size); }
+function setDrawerActive(id){
+  document.querySelectorAll(".drawer-nav .drawer-item").forEach(b => {
+    const on = b.id === id;
+    b.classList.toggle("active", on);
+    if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  });
 }
 
 // Skeleton handoff: shimmering placeholder cards while loading
@@ -296,6 +303,7 @@ function goHome() {
   if (typeof syncSearchPlaceholder === "function") syncSearchPlaceholder();
   hideWatchedEl.checked = false;
   setMode("season", document.querySelector('[data-mode="season"]'));
+  setDrawerActive("homeBtn");
   window.scrollTo({top:0, behavior:"smooth"});
 }
 document.getElementById("homeBtn").addEventListener("click", goHome);
@@ -308,6 +316,7 @@ document.getElementById("homeBtn").addEventListener("click", goHome);
   });
 });
 document.getElementById("watchedListBtn").addEventListener("click", () => {
+  setDrawerActive("watchedListBtn");
   currentView = "watched";
   document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
   hideGlide();
@@ -327,13 +336,13 @@ function refreshUser(){
   if (user) {
     userBar.hidden = false;
     userBar.innerHTML = `👋 Welcome, <strong>${escapeHtml(user.name)}</strong> <button id="logoutBtn" class="logout-btn">Logout</button>`;
-    document.getElementById("loginBtn").textContent = "👤 " + user.name;
+    document.getElementById("loginLabel").textContent = user.name;
     document.getElementById("logoutBtn").addEventListener("click", () => {
       localStorage.removeItem("observerUser"); refreshUser();
     });
   } else {
     userBar.hidden = true;
-    document.getElementById("loginBtn").textContent = "👤 Login";
+    document.getElementById("loginLabel").textContent = "Login";
   }
 }
 document.getElementById("loginBtn").addEventListener("click", () => { loginModal.hidden = false; });
@@ -364,6 +373,7 @@ function showFavourites(){
   render();
 }
 document.getElementById("favListBtn").addEventListener("click", () => {
+  setDrawerActive("favListBtn");
   showFavourites();
   window.scrollTo({top:0, behavior:"smooth"});
 });
