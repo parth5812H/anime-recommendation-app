@@ -828,3 +828,21 @@ footer{line-height:1.6;padding-inline:8px}
 .hover-status-bar.show{opacity:1;transform:translateY(0)}
 @media (hover:none),(pointer:coarse){.hover-status-bar{display:none}}
 @media (prefers-reduced-motion:reduce){.hover-status-bar{transition:none}}
+
+/* ===== v64: card action buttons never overflow / clip text =====
+   Flex items default to min-width:auto (content size), so the long
+   "Mark as Watched" label forced the row wider than the card and the
+   Watching button was clipped by the card edge. min-width:0 lets both
+   buttons shrink to their flex share; smaller font/padding keeps the
+   full label visible at every card width. */
+.card-actions{width:100%;min-width:0}
+.card-actions .watched-btn{flex:1.35 1 0;min-width:0}
+.card-actions .watching-btn{flex:1 1 0;min-width:0;gap:5px}
+.card-actions .watched-btn,.card-actions .watching-btn{
+  padding:10px 6px;font-size:13.5px;line-height:1.2;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-actions .watching-btn svg{width:15px;height:15px}
+.card-actions .watching-btn span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:640px){
+  .card-actions .watched-btn,.card-actions .watching-btn{font-size:13px;padding:10px 8px}
+}
