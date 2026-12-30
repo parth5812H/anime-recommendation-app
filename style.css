@@ -440,3 +440,15 @@ footer{line-height:1.6;padding-inline:8px}
 .card-body>a{margin-top:auto;padding-top:2px}
 .card .watched-btn{margin-top:12px}
 .card>img{flex:0 0 auto}
+
+/* v32: bigger header wordmark — logo O + bserver scaled together */
+.topbar .wordmark .app-logo{width:62px;height:62px}
+.topbar .wordmark-text{font-size:47px}
+@media (max-width:640px){
+  .topbar .wordmark .app-logo{width:46px;height:46px}
+  .topbar .wordmark-text{font-size:31px}
+}
+@media (max-width:380px){
+  .topbar .wordmark .app-logo{width:40px;height:40px}
+  .topbar .wordmark-text{font-size:27px}
+}
