@@ -838,19 +838,86 @@ function cleanImportName(line) {
 function normalizeImportTitle(text) {
   return String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
+// Season-aware import matching (v58): "my hero academia s3" must land on the
+// Season 3 entry, not collapse into Season 1 like every other season did.
+const IMPORT_ROMAN_VALUES = {ii:2, iii:3, iv:4, v:5, vi:6, vii:7, viii:8, ix:9, x:10};
+const IMPORT_ROMAN_BY_NUM = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
+function importOrdinal(n) {
+  const suffix = (n % 100 >= 11 && n % 100 <= 13) ? "th"
+    : ({1:"st", 2:"nd", 3:"rd"}[n % 10] || "th");
+  return n + suffix;
+}
+function parseImportSeason(name) {
+  let text = " " + normalizeImportTitle(name) + " ";
+  let season = null, part = null, m;
+  if ((m = text.match(/\bs(\d+)\s*p(\d+)\b/))) {          // S1P2
+    season = parseInt(m[1], 10); part = parseInt(m[2], 10);
+    text = text.replace(m[0], " ");
+  }
+  if (season === null && (m = text.match(/\b(\d+)(?:st|nd|rd|th)\s+season\b/))) {
+    season = parseInt(m[1], 10); text = text.replace(m[0], " ");
+  }
+  if (season === null && (m = text.match(/\bseason\s*(\d+)\b/))) {
+    season = parseInt(m[1], 10); text = text.replace(m[0], " ");
+  }
+  if (season === null && (m = text.match(/\bs(\d+)\b/))) { // s3
+    season = parseInt(m[1], 10); text = text.replace(m[0], " ");
+  }
+  if (part === null && (m = text.match(/\bpart\s*(\d+)\b/))) {
+    part = parseInt(m[1], 10); text = text.replace(m[0], " ");
+  }
+  if (season === null) {                                    // trailing roman: "... World II"
+    const tokens = text.trim().split(/\s+/).filter(Boolean);
+    const last = tokens[tokens.length - 1];
+    if (tokens.length > 2 && IMPORT_ROMAN_VALUES[last]) {
+      season = IMPORT_ROMAN_VALUES[last];
+      text = " " + tokens.slice(0, -1).join(" ") + " ";
+    }
+  }
+  const base = text.replace(/\s+/g, " ").trim();
+  return {base: base || normalizeImportTitle(name), season, part};
+}
+function candidateImportSeason(candidate) {
+  const titles = [candidate.title_english, candidate.title,
+    ...(candidate.title_synonyms || [])].filter(Boolean);
+  const seasons = new Set(), parts = new Set();
+  for (const title of titles) {
+    const t = " " + normalizeImportTitle(title) + " ";
+    let m;
+    if ((m = t.match(/\bpart\s*(\d+)\b/))) parts.add(parseInt(m[1], 10));
+    if ((m = t.match(/\b(\d+)(?:st|nd|rd|th)\s+season\b/))) seasons.add(parseInt(m[1], 10));
+    else if ((m = t.match(/\bseason\s*(\d+)\b/))) seasons.add(parseInt(m[1], 10));
+    else if (/\bfinal season\b/.test(t)) seasons.add("final");
+    const tokens = t.trim().split(/\s+/).filter(Boolean);
+    tokens.forEach((token, i) => {
+      if (i > 0 && IMPORT_ROMAN_VALUES[token]) seasons.add(IMPORT_ROMAN_VALUES[token]);
+    });
+    const last = tokens[tokens.length - 1];
+    if (/^[2-9]$/.test(last || "")) seasons.add(parseInt(last, 10)); // "KonoSuba 2"
+  }
+  return {seasons, parts};
+}
+function stripImportSeasonMarkers(normalizedTitle) {
+  let t = " " + normalizedTitle + " ";
+  t = t.replace(/\b\d+(?:st|nd|rd|th)\s+season\b/g, " ");
+  t = t.replace(/\b(?:the\s+)?final\s+season\b/g, " ");
+  t = t.replace(/\bseason\s*\d+\b/g, " ");
+  t = t.replace(/\bpart\s*\d+\b/g, " ");
+  const tokens = t.trim().split(/\s+/).filter(Boolean)
+    .filter((token, i) => !(i > 0 && IMPORT_ROMAN_VALUES[token]));
+  if (/^[2-9]$/.test(tokens[tokens.length - 1] || "")) tokens.pop();
+  return tokens.join(" ");
+}
 function importTitleScore(query, candidate) {
-  const qFull = normalizeImportTitle(query);
-  const qBase = qFull.replace(/\bs\d+\b/g, " ").replace(/\b(?:season|part)\b/g, " ")
-    .replace(/\s+/g, " ").trim();
-  const queries = [...new Set([qFull, qBase].filter(Boolean))];
+  const parsed = parseImportSeason(query);
+  const q = parsed.base;
   const titles = [candidate.title_english, candidate.title, candidate.title_japanese,
     ...(candidate.title_synonyms || [])].filter(Boolean);
-  let best = 0;
-  for (const q of queries) {
+  let bestBase = 0;
   for (const title of titles) {
-    const t = normalizeImportTitle(title);
+    const t = stripImportSeasonMarkers(normalizeImportTitle(title));
     if (!t) continue;
-    if (t === q) return 1;
+    if (t === q) { bestBase = 1; break; }
     const qTokens = new Set(q.split(" ").filter(Boolean));
     const tTokens = new Set(t.split(" ").filter(Boolean));
     let common = 0;
@@ -859,14 +926,75 @@ function importTitleScore(query, candidate) {
     const qCompact = q.replace(/ /g, ""), tCompact = t.replace(/ /g, "");
     if (tCompact.includes(qCompact) || qCompact.includes(tCompact)) score = Math.max(score, 0.82);
     else if (t.startsWith(q) || q.startsWith(t)) score = Math.max(score, 0.75);
-    best = Math.max(best, score);
+    bestBase = Math.max(bestBase, score);
   }
+  const info = candidateImportSeason(candidate);
+  let score = bestBase;
+  if (parsed.season === null && parsed.part === null) {
+    // No season asked: prefer the base / Season 1 entry over later seasons.
+    if ([...info.seasons].some(s => s === "final" || s > 1) ||
+        [...info.parts].some(p => p > 1)) score -= 0.10;
+  } else {
+    if (parsed.season === 1) {
+      score += (info.seasons.size === 0 || info.seasons.has(1)) ? 0.12 : -0.40;
+    } else if (parsed.season > 1) {
+      if (info.seasons.has(parsed.season)) score += 0.30;
+      else if (info.seasons.has("final") && parsed.season >= 3) score += 0.18;
+      else if (info.seasons.size) score -= 0.45;   // a different season
+      else score -= 0.16;                          // no marker (arc titles etc.)
+    }
+    if (parsed.part === 1) {
+      score += (info.parts.size === 0 || info.parts.has(1)) ? 0.06 : -0.35;
+    } else if (parsed.part > 1) {
+      if (info.parts.has(parsed.part)) score += 0.22;
+      else if (info.parts.size) score -= 0.38;
+      else score -= 0.10;
+    } else if ([...info.parts].some(p => p > 1)) {
+      score -= 0.18;                               // Part 2 entry, part not asked
+    }
   }
-  return best;
+  return Math.max(0, Math.min(1.25, score));
+}
+function importSeasonMismatch(name, candidate) {
+  // A clearly different season/part is worse than not-found: adding it would
+  // silently duplicate the wrong entry instead of creating the season's own.
+  const parsed = parseImportSeason(name);
+  const info = candidateImportSeason(candidate);
+  if (parsed.season === 1 && info.seasons.size && !info.seasons.has(1)) return true;
+  if (parsed.season > 1 && info.seasons.size && !info.seasons.has(parsed.season) &&
+      !(info.seasons.has("final") && parsed.season >= 3)) return true;
+  if (parsed.part > 1 && info.parts.size && !info.parts.has(parsed.part)) return true;
+  if (parsed.part === 1 && info.parts.size && !info.parts.has(1)) return true;
+  return false;
+}
+function importSearchQueries(name) {
+  const parsed = parseImportSeason(name);
+  const partSuffix = parsed.part ? ` part ${parsed.part}` : "";
+  const queries = [];
+  if (parsed.season > 1) {
+    queries.push(`${parsed.base} season ${parsed.season}${partSuffix}`);
+    queries.push(`${parsed.base} ${importOrdinal(parsed.season)} season${partSuffix}`);
+    if (IMPORT_ROMAN_BY_NUM[parsed.season]) {
+      queries.push(`${parsed.base} ${IMPORT_ROMAN_BY_NUM[parsed.season]}${partSuffix}`);
+    }
+    queries.push(name);
+  } else if (parsed.part > 1) {
+    queries.push(`${parsed.base} part ${parsed.part}`);
+    queries.push(name);
+  } else if (parsed.season === 1) {
+    queries.push(parsed.base);   // Season 1 is usually the unmarked base entry
+    queries.push(name);
+  } else {
+    queries.push(name);
+  }
+  return [...new Set(queries.filter(Boolean))];
 }
 const importSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-async function searchImportAnime(name) {
-  const url = `${API}/anime?q=${encodeURIComponent(name)}&limit=5&order_by=members&sort=desc`;
+async function fetchImportSearch(query, seasonSearch) {
+  // Season searches use relevance order (arc-titled seasons have no number in
+  // the title); plain searches keep popularity order.
+  const url = `${API}/anime?q=${encodeURIComponent(query)}&limit=10` +
+    (seasonSearch ? "" : "&order_by=members&sort=desc");
   for (let attempt = 0; attempt < 2; attempt++) {
     const res = await fetch(url);
     if (res.ok) {
@@ -880,6 +1008,27 @@ async function searchImportAnime(name) {
     throw new Error("API error " + res.status);
   }
   return [];
+}
+async function searchImportAnime(name) {
+  const parsed = parseImportSeason(name);
+  const seasonSearch = parsed.season > 1 || parsed.part > 1;
+  const merged = new Map();
+  const queries = importSearchQueries(name);
+  for (let i = 0; i < queries.length; i++) {
+    if (i > 0) await importSleep(300);   // stay under the API rate limit
+    const results = await fetchImportSearch(queries[i], seasonSearch);
+    for (const candidate of results) {
+      if (!merged.has(candidate.mal_id)) merged.set(candidate.mal_id, candidate);
+    }
+    if (!seasonSearch) break;
+    // Stop early once an exact season/part match is in hand.
+    let bestScore = 0;
+    for (const candidate of merged.values()) {
+      bestScore = Math.max(bestScore, importTitleScore(name, candidate));
+    }
+    if (bestScore >= 1.05) break;
+  }
+  return [...merged.values()];
 }
 function showImportSummary(added, already, notFound, stopped, moved = 0) {
   importSummaryEl.hidden = false;
@@ -943,11 +1092,13 @@ async function importAnimeList() {
       try {
         const results = await searchImportAnime(name);
         let best = null, bestScore = 0;
-        for (const candidate of results) {
-          const score = importTitleScore(name, candidate);
+        results.forEach((candidate, index) => {
+          // Tiny order tiebreak: relevance order decides between arc-titled
+          // seasons whose titles carry no season number.
+          const score = importTitleScore(name, candidate) - index * 0.002;
           if (score > bestScore) { bestScore = score; best = candidate; }
-        }
-        if (!best || bestScore < 0.34) {
+        });
+        if (!best || bestScore < 0.34 || importSeasonMismatch(name, best)) {
           notFound.push(name);
         } else {
           const total = Number(best.episodes) > 0 ? Number(best.episodes) : null;
