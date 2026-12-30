@@ -278,6 +278,7 @@ window.addEventListener("load", syncGlide);
 function setMode(mode, btn) {
   currentView = "browse";
   document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
+  document.getElementById("randomBtn")?.classList.remove("active");
   if (btn) btn.classList.add("active");
   moveGlide(btn);
   if (mode === "dub") { loadDub(); return; }
@@ -294,6 +295,7 @@ function doSearch() {
   const q = searchInput.value.trim();
   if (!q) return;
   document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
+  document.getElementById("randomBtn")?.classList.remove("active");
   hideGlide();
   currentUrl = `${API}/anime?q=${encodeURIComponent(q)}&order_by=score&sort=desc&sfw=true&limit=24`;
   load(currentUrl, 1);
@@ -316,6 +318,7 @@ if (searchClear) {
 document.getElementById("randomBtn").addEventListener("click", async () => {
   currentView = "browse";
   document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
+  document.getElementById("randomBtn").classList.add("active");
   hideGlide();
   statusEl.textContent = "";
   showSkeletons(4);
@@ -366,6 +369,7 @@ document.getElementById("watchedListBtn").addEventListener("click", () => {
   setDrawerActive("watchedListBtn");
   currentView = "watched";
   document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
+  document.getElementById("randomBtn")?.classList.remove("active");
   hideGlide();
   const items = Object.values(watchedData());
   currentItems = items;
@@ -412,6 +416,7 @@ refreshUser();
 function showFavourites(){
   currentView = "favourites";
   document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
+  document.getElementById("randomBtn")?.classList.remove("active");
   hideGlide();
   const items = Object.values(favouriteData());
   currentItems = items;
