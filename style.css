@@ -534,3 +534,6 @@ footer{line-height:1.6;padding-inline:8px}
   .search-clear{right:7px;top:50%;transform:translateY(-50%)}
   .search-clear:hover,.search-clear:active{transform:translateY(-50%)}
 }
+
+/* v44 footer legal links */
+.footer-links{display:inline-block;margin-top:6px}.footer-links a{color:#fda4af;font-weight:600;text-decoration:none}.footer-links a:hover{text-decoration:underline}
