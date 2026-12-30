@@ -30,15 +30,18 @@ const modes = {
 
 function saveWatched() {
   localStorage.setItem("watchedAnime", JSON.stringify([...watched]));
+  scheduleCloudSave();
 }
 function saveFavourites() {
   localStorage.setItem("favouriteAnime", JSON.stringify([...favourites]));
+  scheduleCloudSave();
 }
 const favouriteData = () => JSON.parse(localStorage.getItem("favouriteAnimeData") || "{}");
 function saveFavouriteData(a){
   const d = favouriteData();
   if (favourites.has(a.mal_id)) d[a.mal_id] = a; else delete d[a.mal_id];
   localStorage.setItem("favouriteAnimeData", JSON.stringify(d));
+  scheduleCloudSave();
 }
 function updateDrawerCount(id, n){
   const el = document.getElementById(id);
@@ -344,12 +347,13 @@ hideWatchedEl.addEventListener("change", render);
 
 setMode("season", document.querySelector('[data-mode="season"]'));
 
-// Home, Watched List and demo Login
+// Home, Watched List and real Firebase Login
 const watchedData = () => JSON.parse(localStorage.getItem("watchedAnimeData") || "{}");
 function saveWatchedData(a){
   const d = watchedData();
   if (watched.has(a.mal_id)) d[a.mal_id] = a; else delete d[a.mal_id];
   localStorage.setItem("watchedAnimeData", JSON.stringify(d));
+  scheduleCloudSave();
 }
 function goHome() {
   searchInput.value = "";
@@ -386,33 +390,208 @@ document.getElementById("watchedListBtn").addEventListener("click", () => {
 });
 const loginModal = document.getElementById("loginModal");
 const userBar = document.getElementById("userBar");
-function refreshUser(){
-  const user = JSON.parse(localStorage.getItem("observerUser") || "null");
-  if (user) {
+
+// ===== Real login: Firebase Auth + Firestore sync (v53) =====
+// Firebase web config is public by design; access is controlled by
+// Firestore security rules (each user can only read/write users/{their uid}).
+const firebaseConfig = {
+  apiKey: "AIzaSyBynIsimTaIMu4GL4inUhJGDZiz8ClAn0o",
+  authDomain: "observer-2a402.firebaseapp.com",
+  projectId: "observer-2a402",
+  storageBucket: "observer-2a402.firebasestorage.app",
+  messagingSenderId: "19447279304",
+  appId: "1:19447279304:web:6429c86a3f0eac1a47fffd",
+  measurementId: "G-Q98RWE8RZK"
+};
+localStorage.removeItem("observerUser"); // old demo-login cleanup
+let auth = null, db = null, currentUser = null, pendingName = "";
+try {
+  if (window.firebase) {
+    firebase.initializeApp(firebaseConfig);
+    auth = firebase.auth();
+    db = firebase.firestore();
+  }
+} catch (err) { console.error("Firebase init failed", err); }
+
+// Keep only the fields the cards render, so the Firestore doc stays small.
+function pruneAnime(a) {
+  if (!a || !a.mal_id) return a;
+  return {
+    mal_id: a.mal_id, title: a.title || "", title_english: a.title_english || "",
+    url: a.url || "", score: a.score ?? null, year: a.year ?? null,
+    episodes: a.episodes ?? null,
+    synopsis: a.synopsis ? a.synopsis.slice(0, 300) : "",
+    images: {jpg: {image_url: a.images?.jpg?.image_url || "",
+                   large_image_url: a.images?.jpg?.large_image_url || ""}},
+    genres: (a.genres || []).map(g => ({name: g.name})),
+    themes: (a.themes || []).map(g => ({name: g.name})),
+    aired: {prop: {from: {year: a.aired?.prop?.from?.year ?? null}}}
+  };
+}
+function pruneDataMap(map) {
+  const out = {};
+  for (const [id, a] of Object.entries(map || {})) out[id] = pruneAnime(a);
+  return out;
+}
+let cloudSaveTimer = null;
+function scheduleCloudSave() {
+  if (!currentUser || !db) return;
+  clearTimeout(cloudSaveTimer);
+  cloudSaveTimer = setTimeout(saveToCloud, 800);
+}
+async function saveToCloud() {
+  if (!currentUser || !db) return;
+  try {
+    await db.collection("users").doc(currentUser.uid).set({
+      name: currentUser.displayName || pendingName || "",
+      email: currentUser.email || "",
+      watchedAnime: [...watched],
+      watchedAnimeData: pruneDataMap(watchedData()),
+      favouriteAnime: [...favourites],
+      favouriteAnimeData: pruneDataMap(favouriteData()),
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    }, {merge: true});
+  } catch (err) { console.error("Cloud save failed", err); }
+}
+// On login: union-merge cloud lists with this browser's local lists,
+// save the merged result to both, and refresh the UI.
+async function mergeFromCloud(user) {
+  if (!db) return;
+  try {
+    const snap = await db.collection("users").doc(user.uid).get();
+    const cloud = snap.exists ? (snap.data() || {}) : {};
+    if (!user.displayName && cloud.name) pendingName = cloud.name;
+    (cloud.watchedAnime || []).forEach(id => watched.add(Number(id)));
+    (cloud.favouriteAnime || []).forEach(id => favourites.add(Number(id)));
+    localStorage.setItem("watchedAnimeData",
+      JSON.stringify({...pruneDataMap(cloud.watchedAnimeData), ...watchedData()}));
+    localStorage.setItem("favouriteAnimeData",
+      JSON.stringify({...pruneDataMap(cloud.favouriteAnimeData), ...favouriteData()}));
+    localStorage.setItem("watchedAnime", JSON.stringify([...watched]));
+    localStorage.setItem("favouriteAnime", JSON.stringify([...favourites]));
+    updateWatchedBtn(); updateFavBtn();
+    if (currentView === "watched") {
+      currentItems = Object.values(watchedData()); render();
+    } else if (currentView === "favourites") {
+      currentItems = Object.values(favouriteData()); render();
+    } else if (currentItems.length) {
+      render();
+    }
+    await saveToCloud();
+  } catch (err) { console.error("Cloud load failed", err); }
+}
+function refreshUser() {
+  const label = document.getElementById("loginLabel");
+  if (currentUser) {
+    const name = currentUser.displayName || pendingName || currentUser.email || "User";
+    label.textContent = name;
     userBar.hidden = false;
-    userBar.innerHTML = `👋 Welcome, <strong>${escapeHtml(user.name)}</strong> <button id="logoutBtn" class="logout-btn">Logout</button>`;
-    document.getElementById("loginLabel").textContent = user.name;
-    document.getElementById("logoutBtn").addEventListener("click", () => {
-      localStorage.removeItem("observerUser"); refreshUser();
+    userBar.innerHTML = `<span class="user-info"><strong>${escapeHtml(name)}</strong>` +
+      `<span class="user-email">${escapeHtml(currentUser.email || "")}</span></span>` +
+      `<button id="logoutBtn" class="logout-btn">Logout</button>`;
+    document.getElementById("logoutBtn").addEventListener("click", async () => {
+      try { await auth.signOut(); } catch (err) { console.error(err); }
+      statusEl.textContent = "Logged out. Your lists stay saved in this browser.";
     });
   } else {
+    label.textContent = "Login";
     userBar.hidden = true;
-    document.getElementById("loginLabel").textContent = "Login";
+    userBar.innerHTML = "";
   }
 }
-document.getElementById("loginBtn").addEventListener("click", () => { loginModal.hidden = false; document.getElementById("loginName").focus(); });
+
+// Login / Sign up modal
+let authMode = "login";
+const authErrorEl = document.getElementById("authError");
+function setAuthMode(mode) {
+  authMode = mode;
+  const signup = mode === "signup";
+  document.getElementById("authTabLogin").classList.toggle("active", !signup);
+  document.getElementById("authTabSignup").classList.toggle("active", signup);
+  document.getElementById("authTabLogin").setAttribute("aria-selected", String(!signup));
+  document.getElementById("authTabSignup").setAttribute("aria-selected", String(signup));
+  document.getElementById("loginName").hidden = !signup;
+  document.getElementById("loginPass").autocomplete = signup ? "new-password" : "current-password";
+  document.getElementById("authTitle").textContent = signup ? "Create your account" : "Login to Observer";
+  document.getElementById("authNote").textContent = signup
+    ? "Sign up to sync your Watched list and Favourites on every device."
+    : "Login to sync your Watched list and Favourites on every device.";
+  document.getElementById("doLoginBtn").textContent = signup ? "Sign up" : "Login";
+  authErrorEl.hidden = true;
+}
+document.getElementById("authTabLogin").addEventListener("click", () => setAuthMode("login"));
+document.getElementById("authTabSignup").addEventListener("click", () => setAuthMode("signup"));
+function showAuthError(msg) { authErrorEl.textContent = msg; authErrorEl.hidden = false; }
+function friendlyAuthError(err) {
+  const code = err && err.code || "";
+  if (code.includes("invalid-email")) return "That email does not look correct. Please check it.";
+  if (code.includes("email-already-in-use")) return "An account with this email already exists. Try Login instead.";
+  if (code.includes("weak-password")) return "Password is too weak. Use at least 6 characters.";
+  if (code.includes("user-not-found") || code.includes("wrong-password") || code.includes("invalid-credential"))
+    return "Email or password is wrong. Please try again.";
+  if (code.includes("too-many-requests")) return "Too many tries. Wait a few minutes and try again.";
+  if (code.includes("network")) return "Network problem. Check your internet and try again.";
+  if (code.includes("operation-not-allowed")) return "Email login is not switched on yet. Please try later.";
+  return "Something went wrong. Please try again.";
+}
+async function submitAuth() {
+  const name = document.getElementById("loginName").value.trim();
+  const email = document.getElementById("loginEmail").value.trim();
+  const pass = document.getElementById("loginPass").value;
+  if (!auth) { showAuthError("Login is not available right now. Check your internet and reload."); return; }
+  if (authMode === "signup" && !name) { showAuthError("Please enter your name."); return; }
+  if (!email || !pass) { showAuthError("Please enter your email and password."); return; }
+  if (authMode === "signup" && pass.length < 6) { showAuthError("Password must be at least 6 characters."); return; }
+  const btn = document.getElementById("doLoginBtn");
+  btn.disabled = true;
+  btn.textContent = authMode === "signup" ? "Creating account..." : "Logging in...";
+  authErrorEl.hidden = true;
+  try {
+    if (authMode === "signup") {
+      pendingName = name;
+      const cred = await auth.createUserWithEmailAndPassword(email, pass);
+      try { await cred.user.updateProfile({displayName: name}); } catch (e) { console.error(e); }
+      currentUser = cred.user;
+      refreshUser();
+      scheduleCloudSave();
+      statusEl.textContent = `Welcome to Observer, ${name}! Your lists will now sync.`;
+    } else {
+      const cred = await auth.signInWithEmailAndPassword(email, pass);
+      const shown = cred.user.displayName || cred.user.email;
+      statusEl.textContent = `Welcome back, ${shown}!`;
+    }
+    document.getElementById("loginPass").value = "";
+    loginModal.hidden = true;
+  } catch (err) {
+    console.error(err);
+    showAuthError(friendlyAuthError(err));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = authMode === "signup" ? "Sign up" : "Login";
+  }
+}
+document.getElementById("doLoginBtn").addEventListener("click", submitAuth);
+["loginName", "loginEmail", "loginPass"].forEach(id =>
+  document.getElementById(id).addEventListener("keydown", e => {
+    if (e.key === "Enter") submitAuth();
+  }));
+document.getElementById("loginBtn").addEventListener("click", () => {
+  if (currentUser) return; // already logged in; Logout is in the drawer user bar
+  setAuthMode("login");
+  loginModal.hidden = false;
+  document.getElementById("loginEmail").focus();
+});
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !loginModal.hidden) loginModal.hidden = true; });
 document.getElementById("closeLoginBtn").addEventListener("click", () => { loginModal.hidden = true; });
 loginModal.addEventListener("click", e => { if (e.target === loginModal) loginModal.hidden = true; });
-document.getElementById("doLoginBtn").addEventListener("click", () => {
-  const name = document.getElementById("loginName").value.trim();
-  const email = document.getElementById("loginEmail").value.trim();
-  if (!name || !email) { alert("Please enter your name and email."); return; }
-  localStorage.setItem("observerUser", JSON.stringify({name, email}));
-  loginModal.hidden = true;
-  refreshUser();
-  statusEl.textContent = `Welcome to Observer, ${name}!`;
-});
+if (auth) {
+  auth.onAuthStateChanged(user => {
+    currentUser = user;
+    if (!user) pendingName = "";
+    refreshUser();
+    if (user) mergeFromCloud(user);
+  });
+}
 refreshUser();
 
 // Favourites list
