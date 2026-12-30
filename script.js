@@ -391,3 +391,38 @@ updateFavBtn();
   document.addEventListener("mousemove", e => { if (startY !== null && e.buttons) move(e.clientY, null); });
   document.addEventListener("mouseup", release);
 })();
+
+
+/* Sakura petals + stars background (lightweight, decorative) */
+(function(){
+  const cv=document.getElementById('sakuraCanvas'); if(!cv) return;
+  if(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const ctx=cv.getContext('2d'); let W,H,petals=[],stars=[],raf;
+  const N = Math.min(42, Math.max(18, Math.floor(innerWidth/36)));
+  function resize(){ W=cv.width=innerWidth; H=cv.height=innerHeight; }
+  function petal(init){ return {x:Math.random()*W, y:init?Math.random()*H:-20, s:5+Math.random()*8,
+    vy:.45+Math.random()*.9, vx:-.35+Math.random()*.7, rot:Math.random()*Math.PI*2,
+    vr:(Math.random()-.5)*.03, sway:Math.random()*Math.PI*2, a:.35+Math.random()*.5}; }
+  function init(){ resize(); petals=Array.from({length:N},()=>petal(true));
+    stars=Array.from({length:70},()=>({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.4+.3,p:Math.random()*Math.PI*2})); }
+  function drawPetal(p){ ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.rot);
+    ctx.globalAlpha=p.a; ctx.fillStyle='#fda4af';
+    ctx.beginPath(); ctx.moveTo(0,-p.s);
+    ctx.bezierCurveTo(p.s*.9,-p.s*.5,p.s*.7,p.s*.7,0,p.s);
+    ctx.bezierCurveTo(-p.s*.7,p.s*.7,-p.s*.9,-p.s*.5,0,-p.s); ctx.fill();
+    ctx.globalAlpha=p.a*.7; ctx.fillStyle='#fff1f2';
+    ctx.beginPath(); ctx.ellipse(0,0,p.s*.28,p.s*.55,0,0,Math.PI*2); ctx.fill(); ctx.restore(); }
+  let t=0;
+  function tick(){ t+=.016; ctx.clearRect(0,0,W,H);
+    for(const st of stars){ ctx.globalAlpha=.25+.55*Math.abs(Math.sin(t*1.4+st.p));
+      ctx.fillStyle='#e0e7ff'; ctx.beginPath(); ctx.arc(st.x,st.y,st.r,0,Math.PI*2); ctx.fill(); }
+    ctx.globalAlpha=1;
+    for(let i=0;i<petals.length;i++){ const p=petals[i];
+      p.sway+=.02; p.x+=p.vx+Math.sin(p.sway)*.55; p.y+=p.vy; p.rot+=p.vr;
+      if(p.y>H+24||p.x<-30||p.x>W+30) petals[i]=petal(false);
+      drawPetal(p); }
+    raf=requestAnimationFrame(tick); }
+  init(); tick();
+  let rz; addEventListener('resize',()=>{clearTimeout(rz); rz=setTimeout(init,180);});
+  document.addEventListener('visibilitychange',()=>{ if(document.hidden) cancelAnimationFrame(raf); else tick(); });
+})();
