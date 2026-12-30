@@ -195,3 +195,9 @@ body.drawer-open{overflow:hidden}
   #searchBtn{padding:12px 13px;font-size:13px}
 }
 @media (prefers-reduced-motion:reduce){.side-drawer,.drawer-backdrop,.hamburger span{transition:none}}
+
+/* Observer logo */
+.app-logo{display:block;width:112px;height:112px;margin:14px auto 2px;border-radius:28px;filter:drop-shadow(0 0 22px rgba(236,72,153,.45)) drop-shadow(0 6px 18px rgba(0,0,0,.5));animation:logoFloat 5s ease-in-out infinite}
+@keyframes logoFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@media (max-width:560px){.app-logo{width:92px;height:92px}}
+@media (prefers-reduced-motion:reduce){.app-logo{animation:none}}
