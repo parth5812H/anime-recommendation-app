@@ -764,3 +764,55 @@ footer{line-height:1.6;padding-inline:8px}
   .progress-stat .count-roll{transition:none}
   .progress-stat.stat-pulse,.progress-stats.pill-pulse{animation:none}
 }
+
+
+/* ===== v61: header never overlaps + compact stats at tablet widths =====
+   Three locked grid columns: brand | stats | search. The search box can
+   only grow inside its own column, and the stats pill shrinks (labels off,
+   tighter padding) then hides before anything can collide. */
+.topbar{grid-template-columns:minmax(0,auto) minmax(0,1fr) minmax(170px,280px);
+  gap:14px;width:100%;box-sizing:border-box}
+.topbar-left{min-width:0;overflow:hidden}
+.topbar .wordmark{max-width:100%}
+.progress-stats{justify-self:center;max-width:100%;overflow:hidden;flex:0 1 auto}
+.search-row{width:100%;min-width:0}
+.search-wrap{width:100%;max-width:280px;margin-left:auto}
+.search-wrap:focus-within{width:100%;max-width:280px}
+@media (max-width:1240px){
+  .topbar{grid-template-columns:minmax(0,auto) minmax(0,1fr) minmax(160px,240px);gap:12px}
+  .search-wrap,.search-wrap:focus-within{max-width:240px}
+}
+@media (max-width:1180px){
+  .progress-stat>span{display:none}
+  .progress-stat{padding:7px 8px;gap:5px}
+}
+@media (max-width:1080px){
+  .topbar{grid-template-columns:minmax(0,auto) minmax(0,1fr) minmax(150px,210px);gap:10px}
+  .topbar .wordmark .app-logo{width:50px;height:50px}
+  .topbar .wordmark-text{font-size:38px}
+  .search-wrap,.search-wrap:focus-within{max-width:210px}
+  .progress-stats{gap:1px;padding:4px 5px}
+  .progress-stat{padding:6px 7px;min-height:34px}
+  .progress-stat svg{width:15px;height:15px}
+  .progress-stat strong{font-size:14px}
+}
+@media (max-width:940px){
+  .topbar{grid-template-columns:minmax(0,auto) minmax(0,1fr) minmax(140px,185px);gap:9px}
+  .hamburger{width:46px;height:46px}
+  .topbar-left{gap:7px}
+  .topbar .wordmark .app-logo{width:44px;height:44px}
+  .topbar .wordmark-text{font-size:32px}
+  .search-wrap,.search-wrap:focus-within{max-width:185px}
+  .progress-stat{padding:6px 6px;gap:4px}
+}
+@media (max-width:860px){
+  .topbar{grid-template-columns:minmax(0,auto) minmax(0,1fr)}
+  .progress-stats{display:none}
+  .search-wrap,.search-wrap:focus-within{max-width:220px}
+}
+@media (max-width:640px){
+  .topbar{grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:8px}
+  .progress-stats{display:none}
+  .search-wrap{width:min(150px,100%);max-width:150px}
+  .search-wrap:focus-within{width:100%;max-width:100%}
+}

@@ -14,6 +14,37 @@ let currentItems = [];
 const watched = new Set(JSON.parse(localStorage.getItem("watchedAnime") || "[]"));
 const watching = new Set(JSON.parse(localStorage.getItem("watchingAnime") || "[]"));
 const favourites = new Set(JSON.parse(localStorage.getItem("favouriteAnime") || "[]"));
+// v61: one canonical count source. Older/imported data can leave entries in
+// a *Data map whose id is missing from the id list (or vice versa), which
+// made the header count (id set) disagree with the list heading (data map).
+// Membership is the union of both, so nothing the user saved is dropped and
+// header, drawer and heading always read the same set size.
+function readStoredMap(key){
+  try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; }
+  catch { return {}; }
+}
+function reconcileListMembership(set, idsKey, dataKey){
+  Object.entries(readStoredMap(dataKey)).forEach(([k, item]) => {
+    const id = Number(item?.mal_id) || Number(k);
+    if (id) set.add(id);
+  });
+  // normalise ids to numbers so set.has(mal_id) always matches
+  [...set].forEach(id => { const n = Number(id); if (n !== id) { set.delete(id); set.add(n); } });
+  localStorage.setItem(idsKey, JSON.stringify([...set]));
+  return set;
+}
+function personalListItems(set, data){
+  const seen = new Set();
+  return Object.values(data || {}).filter(a => {
+    const id = Number(a?.mal_id);
+    if (!id || !set.has(id) || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
+reconcileListMembership(watched, "watchedAnime", "watchedAnimeData");
+reconcileListMembership(watching, "watchingAnime", "watchingAnimeData");
+reconcileListMembership(favourites, "favouriteAnime", "favouriteAnimeData");
 let currentView = "browse";
 
 const modes = {
@@ -317,6 +348,12 @@ function render() {
       updateWatchedBtn();
       const found = currentItems.find(a => a.mal_id === id);
       if (found) saveWatchedData(found);
+      if (currentView === "watched") {
+        currentItems = personalListItems(watched, watchedData());
+        statusEl.textContent = watched.size
+          ? `✅ Your Watched List — ${watched.size} anime`
+          : "Your watched list is empty. Mark some anime as Watched first.";
+      }
       render();
     });
   });
@@ -565,12 +602,12 @@ document.getElementById("watchedListBtn").addEventListener("click", () => {
   document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
   document.getElementById("randomBtn")?.classList.remove("active");
   hideGlide();
-  const items = Object.values(watchedData());
+  const items = personalListItems(watched, watchedData());
   currentItems = items;
   hasNextPage = false;
   totalPages = 1;
-  statusEl.textContent = items.length
-    ? `✅ Your Watched List — ${items.length} anime`
+  statusEl.textContent = watched.size
+    ? `✅ Your Watched List — ${watched.size} anime`
     : "Your watched list is empty. Mark some anime as Watched first.";
   render();
   window.scrollTo({top:0, behavior:"smooth"});
@@ -668,16 +705,28 @@ async function mergeFromCloud(user) {
         currentEpisode: Math.max(cloudEp, localEp)};
     }
     localStorage.setItem("watchingAnimeData", JSON.stringify(mergedWatching));
-    localStorage.setItem("watchedAnime", JSON.stringify([...watched]));
-    localStorage.setItem("watchingAnime", JSON.stringify([...watching]));
-    localStorage.setItem("favouriteAnime", JSON.stringify([...favourites]));
+    reconcileListMembership(watched, "watchedAnime", "watchedAnimeData");
+    reconcileListMembership(watching, "watchingAnime", "watchingAnimeData");
+    reconcileListMembership(favourites, "favouriteAnime", "favouriteAnimeData");
     updateWatchedBtn(); updateWatchingBtn(); updateFavBtn();
     if (currentView === "watched") {
-      currentItems = Object.values(watchedData()); render();
+      currentItems = personalListItems(watched, watchedData());
+      statusEl.textContent = watched.size
+        ? `✅ Your Watched List — ${watched.size} anime`
+        : "Your watched list is empty. Mark some anime as Watched first.";
+      render();
     } else if (currentView === "watching") {
-      currentItems = Object.values(watchingData()); render();
+      currentItems = personalListItems(watching, watchingData());
+      statusEl.textContent = watching.size
+        ? `Currently Watching — ${watching.size} anime`
+        : "Nothing here yet. Tap Watching on any anime to track your episode progress.";
+      render();
     } else if (currentView === "favourites") {
-      currentItems = Object.values(favouriteData()); render();
+      currentItems = personalListItems(favourites, favouriteData());
+      statusEl.textContent = favourites.size
+        ? `❤️ Your Favourites — ${favourites.size} anime`
+        : "No favourites yet. Tap the heart on any anime to add it here.";
+      render();
     } else if (currentItems.length) {
       render();
     }
@@ -846,12 +895,12 @@ function showFavourites(){
   document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
   document.getElementById("randomBtn")?.classList.remove("active");
   hideGlide();
-  const items = Object.values(favouriteData());
+  const items = personalListItems(favourites, favouriteData());
   currentItems = items;
   hasNextPage = false;
   totalPages = 1;
-  statusEl.textContent = items.length
-    ? `❤️ Your Favourites — ${items.length} anime`
+  statusEl.textContent = favourites.size
+    ? `❤️ Your Favourites — ${favourites.size} anime`
     : "No favourites yet. Tap the heart on any anime to add it here.";
   render();
 }
@@ -860,12 +909,12 @@ function showWatching(){
   document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
   document.getElementById("randomBtn")?.classList.remove("active");
   hideGlide();
-  const items = Object.values(watchingData());
+  const items = personalListItems(watching, watchingData());
   currentItems = items;
   hasNextPage = false;
   totalPages = 1;
-  statusEl.textContent = items.length
-    ? `Currently Watching — ${items.length} anime`
+  statusEl.textContent = watching.size
+    ? `Currently Watching — ${watching.size} anime`
     : "Nothing here yet. Tap Watching on any anime to track your episode progress.";
   render();
 }
@@ -1233,9 +1282,9 @@ async function importAnimeList() {
     if (currentView === "watching") {
       showWatching();
     } else if (currentView === "watched") {
-      currentItems = Object.values(watchedData());
-      statusEl.textContent = currentItems.length
-        ? `✅ Your Watched List — ${currentItems.length} anime`
+      currentItems = personalListItems(watched, watchedData());
+      statusEl.textContent = watched.size
+        ? `✅ Your Watched List — ${watched.size} anime`
         : "Your watched list is empty. Mark some anime as Watched first.";
       render();
     } else if (currentItems.length) {
