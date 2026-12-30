@@ -545,3 +545,10 @@ footer{line-height:1.6;padding-inline:8px}
 .moods button.active{border-color:rgba(244,114,182,.9);
   box-shadow:0 0 0 1px rgba(236,72,153,.35),0 10px 24px rgba(34,197,94,.35)}
 .moods button:focus-visible{outline:2px solid rgba(244,114,182,.9);outline-offset:2px}
+
+/* ===== v40: blended dancing girl — edges fade into page background ===== */
+.dancing-girl{border-radius:0;background:transparent;box-shadow:none;
+  mix-blend-mode:screen;
+  -webkit-mask-image:radial-gradient(ellipse 72% 72% at 50% 50%,#000 58%,transparent 98%);
+  mask-image:radial-gradient(ellipse 72% 72% at 50% 50%,#000 58%,transparent 98%)}
+@media (prefers-reduced-motion:reduce){.dancing-girl{box-shadow:none}}
