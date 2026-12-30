@@ -126,7 +126,6 @@ html{scrollbar-color:#ec4899 #0b1026;scrollbar-width:thin}
 .badge{box-shadow:0 0 18px rgba(236,72,153,.25),inset 0 0 12px rgba(124,58,237,.18);border-color:rgba(253,164,175,.35)}
 h1{background:linear-gradient(92deg,#fff 0%,#fda4af 28%,#fdba74 52%,#c4b5fd 78%,#7dd3fc 100%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;animation:titleFlow 7s ease-in-out infinite alternate;filter:drop-shadow(0 0 18px rgba(236,72,153,.35))}
 @keyframes titleFlow{from{background-position:0% 50%}to{background-position:100% 50%}}
-.jp-accent{margin:0 0 4px;color:#fda4af;font-size:14px;letter-spacing:.35em;text-shadow:0 0 12px rgba(236,72,153,.65);opacity:.9}
 .creator{text-shadow:0 0 14px rgba(253,230,138,.35)}
 /* manga speed-lines + neon on cards */
 .card{isolation:isolate}
