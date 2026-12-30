@@ -204,3 +204,16 @@ body.drawer-open{overflow:hidden}
   input[type="search"]{width:min(140px,30vw)}
   input[type="search"]:focus{width:min(190px,38vw)}
 }
+
+/* v20: compact header, no big title, larger logo */
+.app{padding-top:16px}
+.topbar{margin-bottom:14px}
+.moods{margin:10px 0 14px}
+.app-logo{width:68px;height:68px;padding:4px}
+@media (max-width:560px){
+  .app{padding-top:12px}
+  .topbar{margin-bottom:12px}
+  .app-logo{width:58px;height:58px;padding:3px}
+  input[type="search"]{width:min(120px,26vw)}
+  input[type="search"]:focus{width:min(160px,34vw)}
+}
