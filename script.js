@@ -19,19 +19,70 @@ const favourites = new Set(JSON.parse(localStorage.getItem("favouriteAnime") || 
 // made the header count (id set) disagree with the list heading (data map).
 // Membership is the union of both, so nothing the user saved is dropped and
 // header, drawer and heading always read the same set size.
+// v63: reconcile runs only at load / login merge for that legacy mismatch,
+// and it now persists the cleaned data map too. Removal deletes BOTH the id
+// and the data entry (see deleteListEntry), so reconcile is a no-op after a
+// removal and can never resurrect an intentionally removed anime. The old
+// resurrection came from the cloud: saveToCloud used Firestore merge:true,
+// which deep-merges maps, so a deleted data-map key survived in the cloud
+// doc, mergeFromCloud copied it back, and reconcile unioned it into the set.
 function readStoredMap(key){
   try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; }
   catch { return {}; }
 }
 function reconcileListMembership(set, idsKey, dataKey){
-  Object.entries(readStoredMap(dataKey)).forEach(([k, item]) => {
+  const data = readStoredMap(dataKey);
+  Object.entries(data).forEach(([k, item]) => {
     const id = Number(item?.mal_id) || Number(k);
     if (id) set.add(id);
   });
   // normalise ids to numbers so set.has(mal_id) always matches
   [...set].forEach(id => { const n = Number(id); if (n !== id) { set.delete(id); set.add(n); } });
+  // persist the cleaned pair: data map re-keyed by mal_id, only member ids,
+  // so ids and data can never disagree again after this point
+  const cleaned = {};
+  Object.entries(data).forEach(([k, item]) => {
+    const id = Number(item?.mal_id) || Number(k);
+    if (id && set.has(id) && !cleaned[id]) cleaned[id] = {...item, mal_id: id};
+  });
   localStorage.setItem(idsKey, JSON.stringify([...set]));
+  localStorage.setItem(dataKey, JSON.stringify(cleaned));
   return set;
+}
+// Remove one anime from a list completely: id set, data map and localStorage.
+// Callers schedule the cloud save (full overwrite, see saveToCloud).
+function deleteListEntry(set, idsKey, dataKey, id){
+  const n = Number(id);
+  set.delete(n);
+  const data = readStoredMap(dataKey);
+  delete data[n];
+  localStorage.setItem(idsKey, JSON.stringify([...set]));
+  localStorage.setItem(dataKey, JSON.stringify(data));
+}
+function removeWatchedEntry(id){ deleteListEntry(watched, "watchedAnime", "watchedAnimeData", id); }
+function removeWatchingEntry(id){ deleteListEntry(watching, "watchingAnime", "watchingAnimeData", id); }
+function removeFavouriteEntry(id){ deleteListEntry(favourites, "favouriteAnime", "favouriteAnimeData", id); }
+// Watched and Currently Watching are mutually exclusive. An anime present in
+// both (old data / cross-device merge) is still being watched — it has
+// episode progress — so Watching wins and the Watched entry is dropped.
+function enforceWatchingWatchedExclusivity(){
+  let changed = false;
+  watching.forEach(id => {
+    if (watched.has(id)) { removeWatchedEntry(id); changed = true; }
+  });
+  return changed;
+}
+// Keep only data entries whose id is a known member. Used on cloud data at
+// login merge so stale cloud entries (deleted anime whose data key survived
+// the old merge:true saves, id no longer in the cloud id list) are dropped
+// instead of being unioned back to life by reconcile.
+function filterDataMap(map, allowedIds){
+  const out = {};
+  for (const [k, item] of Object.entries(map || {})) {
+    const id = Number(item?.mal_id) || Number(k);
+    if (id && allowedIds.has(id)) out[id] = item;
+  }
+  return out;
 }
 function personalListItems(set, data){
   const seen = new Set();
@@ -45,6 +96,7 @@ function personalListItems(set, data){
 reconcileListMembership(watched, "watchedAnime", "watchedAnimeData");
 reconcileListMembership(watching, "watchingAnime", "watchingAnimeData");
 reconcileListMembership(favourites, "favouriteAnime", "favouriteAnimeData");
+enforceWatchingWatchedExclusivity();
 let currentView = "browse";
 
 const modes = {
@@ -367,16 +419,29 @@ function render() {
   document.querySelectorAll(".watched-btn").forEach(btn => {
     btn.addEventListener("click", () => {
       const id = Number(btn.dataset.id);
-      watched.has(id) ? watched.delete(id) : watched.add(id);
-      saveWatched();
-      updateWatchedBtn();
       const found = currentItems.find(a => a.mal_id === id);
-      if (found) saveWatchedData(found);
+      if (watched.has(id)) {
+        // removal deletes id AND data, so it cannot come back on reload/login
+        removeWatchedEntry(id);
+      } else {
+        watched.add(id);
+        saveWatched();
+        if (found) saveWatchedData(found);
+        // mutually exclusive: finished means no longer Currently Watching
+        if (watching.has(id)) removeWatchingEntry(id);
+      }
+      saveWatched();
+      saveWatching();
+      updateWatchedBtn();
+      updateWatchingBtn();
       if (currentView === "watched") {
         currentItems = personalListItems(watched, watchedData());
         statusEl.textContent = watched.size
           ? `✅ Your Watched List — ${watched.size} anime`
           : "Your watched list is empty. Mark some anime as Watched first.";
+      } else if (currentView === "watching") {
+        showWatching();
+        return;
       }
       render();
     });
@@ -384,12 +449,28 @@ function render() {
   document.querySelectorAll(".watching-btn").forEach(btn => {
     btn.addEventListener("click", () => {
       const id = Number(btn.dataset.watchingId);
-      watching.has(id) ? watching.delete(id) : watching.add(id);
-      saveWatching();
-      updateWatchingBtn();
       const found = currentItems.find(a => a.mal_id === id);
-      if (found) saveWatchingData(found);
-      if (currentView === "watching") showWatching(); else render();
+      if (watching.has(id)) {
+        removeWatchingEntry(id);
+      } else {
+        watching.add(id);
+        saveWatching();
+        if (found) saveWatchingData(found);
+        // mutually exclusive: still watching means not Watched yet
+        if (watched.has(id)) removeWatchedEntry(id);
+      }
+      saveWatching();
+      saveWatched();
+      updateWatchingBtn();
+      updateWatchedBtn();
+      if (currentView === "watching") showWatching();
+      else if (currentView === "watched") {
+        currentItems = personalListItems(watched, watchedData());
+        statusEl.textContent = watched.size
+          ? `✅ Your Watched List — ${watched.size} anime`
+          : "Your watched list is empty. Mark some anime as Watched first.";
+        render();
+      } else render();
     });
   });
   document.querySelectorAll(".ep-btn").forEach(btn => {
@@ -422,10 +503,15 @@ function render() {
     btn.addEventListener("click", () => {
       const id = Number(btn.dataset.favId);
       const nowFav = !favourites.has(id);
-      nowFav ? favourites.add(id) : favourites.delete(id);
-      saveFavourites();
       const found = currentItems.find(a => a.mal_id === id);
-      if (found) saveFavouriteData(found);
+      if (nowFav) {
+        favourites.add(id);
+        saveFavourites();
+        if (found) saveFavouriteData(found);
+      } else {
+        removeFavouriteEntry(id);
+      }
+      saveFavourites();
       btn.classList.toggle("faved", nowFav);
       btn.classList.remove("pop"); void btn.offsetWidth; btn.classList.add("pop");
       btn.setAttribute("aria-label", nowFav ? "Remove from favourites" : "Add to favourites");
@@ -692,6 +778,11 @@ function scheduleCloudSave() {
 async function saveToCloud() {
   if (!currentUser || !db) return;
   try {
+    // Full overwrite, NOT {merge: true}: Firestore merge deep-merges maps,
+    // so a data-map key deleted locally (removed anime) would survive in
+    // the cloud doc and mergeFromCloud + reconcile would resurrect it on
+    // the next load/login. This doc holds only the fields below, so
+    // replacing it wholesale is what makes removals stick everywhere.
     await db.collection("users").doc(currentUser.uid).set({
       name: currentUser.displayName || pendingName || "",
       email: currentUser.email || "",
@@ -702,7 +793,7 @@ async function saveToCloud() {
       favouriteAnime: [...favourites],
       favouriteAnimeData: pruneDataMap(favouriteData()),
       updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-    }, {merge: true});
+    });
   } catch (err) { console.error("Cloud save failed", err); }
 }
 // On login: union-merge cloud lists with this browser's local lists,
@@ -716,12 +807,19 @@ async function mergeFromCloud(user) {
     (cloud.watchedAnime || []).forEach(id => watched.add(Number(id)));
     (cloud.watchingAnime || []).forEach(id => watching.add(Number(id)));
     (cloud.favouriteAnime || []).forEach(id => favourites.add(Number(id)));
+    // Cloud data entries are only trusted for ids that are members on some
+    // side (cloud id list or this browser). A cloud data entry whose id is
+    // in neither list is a deleted anime left behind by the old merge:true
+    // saves — dropping it here is what stops removed anime coming back.
+    const cloudWatchedData = filterDataMap(pruneDataMap(cloud.watchedAnimeData), watched);
+    const cloudFavData = filterDataMap(pruneDataMap(cloud.favouriteAnimeData), favourites);
+    const cloudWatchingData = filterDataMap(pruneDataMap(cloud.watchingAnimeData), watching);
     localStorage.setItem("watchedAnimeData",
-      JSON.stringify({...pruneDataMap(cloud.watchedAnimeData), ...watchedData()}));
+      JSON.stringify({...cloudWatchedData, ...watchedData()}));
     localStorage.setItem("favouriteAnimeData",
-      JSON.stringify({...pruneDataMap(cloud.favouriteAnimeData), ...favouriteData()}));
+      JSON.stringify({...cloudFavData, ...favouriteData()}));
     // Watching: union of both sides, keep the higher episode progress.
-    const mergedWatching = {...pruneDataMap(cloud.watchingAnimeData)};
+    const mergedWatching = {...cloudWatchingData};
     for (const [id, item] of Object.entries(watchingData())) {
       const cloudEp = Number(mergedWatching[id]?.currentEpisode) || 0;
       const localEp = Number(item?.currentEpisode) || 0;
@@ -732,6 +830,7 @@ async function mergeFromCloud(user) {
     reconcileListMembership(watched, "watchedAnime", "watchedAnimeData");
     reconcileListMembership(watching, "watchingAnime", "watchingAnimeData");
     reconcileListMembership(favourites, "favouriteAnime", "favouriteAnimeData");
+    enforceWatchingWatchedExclusivity();
     updateWatchedBtn(); updateWatchingBtn(); updateFavBtn();
     if (currentView === "watched") {
       currentItems = personalListItems(watched, watchedData());
@@ -1230,6 +1329,7 @@ async function importAnimeList() {
   const idsKey = target === "watching" ? "watchingAnime" : "watchedAnime";
   const updateCount = target === "watching" ? updateWatchingBtn : updateWatchedBtn;
   const watchedMap = target === "watching" ? watchedData() : data;
+  const watchingMap = target === "watched" ? watchingData() : data;
   let processed = 0;
   try {
     for (const {name, episode} of names) {
@@ -1278,6 +1378,15 @@ async function importAnimeList() {
             if (target === "watching") data[best.mal_id].currentEpisode = ep ?? 0;
             added++;
           }
+          // Watched and Currently Watching are mutually exclusive: importing
+          // into one list takes the anime out of the other.
+          if (target === "watched") {
+            watching.delete(best.mal_id);
+            delete watchingMap[best.mal_id];
+          } else if (!completed) {
+            watched.delete(best.mal_id);
+            delete watchedMap[best.mal_id];
+          }
         }
       } catch (err) {
         console.error("Import search failed", name, err);
@@ -1286,22 +1395,23 @@ async function importAnimeList() {
       if (processed % 10 === 0) {  // keep progress safe if the tab closes mid-import
         localStorage.setItem(dataKey, JSON.stringify(data));
         localStorage.setItem(idsKey, JSON.stringify([...targetSet]));
-        if (target === "watching") {
-          localStorage.setItem("watchedAnimeData", JSON.stringify(watchedMap));
-          localStorage.setItem("watchedAnime", JSON.stringify([...watched]));
-        }
+        // opposite list too: exclusivity removals must persist as well
+        localStorage.setItem("watchedAnimeData", JSON.stringify(watchedMap));
+        localStorage.setItem("watchedAnime", JSON.stringify([...watched]));
+        localStorage.setItem("watchingAnimeData", JSON.stringify(watchingMap));
+        localStorage.setItem("watchingAnime", JSON.stringify([...watching]));
         updateCount();
       }
       if (processed < names.length && !cancelImportWatched) await importSleep(350);
     }
   } finally {
     localStorage.setItem(dataKey, JSON.stringify(data));
-    if (target === "watching") {
-      localStorage.setItem("watchedAnimeData", JSON.stringify(watchedMap));
-      saveWatching();
-      saveWatched();
-      updateWatchedBtn();
-    } else saveWatched();
+    localStorage.setItem("watchedAnimeData", JSON.stringify(watchedMap));
+    localStorage.setItem("watchingAnimeData", JSON.stringify(watchingMap));
+    saveWatching();
+    saveWatched();
+    updateWatchedBtn();
+    updateWatchingBtn();
     updateCount();
     if (currentView === "watching") {
       showWatching();
