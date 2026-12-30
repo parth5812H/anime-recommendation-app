@@ -503,6 +503,7 @@ function refreshUser() {
 // Login / Sign up modal
 let authMode = "login";
 const authErrorEl = document.getElementById("authError");
+const authSuccessEl = document.getElementById("authSuccess");
 function setAuthMode(mode) {
   authMode = mode;
   const signup = mode === "signup";
@@ -517,11 +518,22 @@ function setAuthMode(mode) {
     ? "Sign up to sync your Watched list and Favourites on every device."
     : "Login to sync your Watched list and Favourites on every device.";
   document.getElementById("doLoginBtn").textContent = signup ? "Sign up" : "Login";
+  document.getElementById("forgotRow").hidden = signup;
   authErrorEl.hidden = true;
+  authSuccessEl.hidden = true;
 }
 document.getElementById("authTabLogin").addEventListener("click", () => setAuthMode("login"));
 document.getElementById("authTabSignup").addEventListener("click", () => setAuthMode("signup"));
-function showAuthError(msg) { authErrorEl.textContent = msg; authErrorEl.hidden = false; }
+function showAuthError(msg) {
+  authSuccessEl.hidden = true;
+  authErrorEl.textContent = msg;
+  authErrorEl.hidden = false;
+}
+function showAuthSuccess(msg) {
+  authErrorEl.hidden = true;
+  authSuccessEl.textContent = msg;
+  authSuccessEl.hidden = false;
+}
 function friendlyAuthError(err) {
   const code = err && err.code || "";
   if (code.includes("invalid-email")) return "That email does not look correct. Please check it.";
@@ -546,6 +558,7 @@ async function submitAuth() {
   btn.disabled = true;
   btn.textContent = authMode === "signup" ? "Creating account..." : "Logging in...";
   authErrorEl.hidden = true;
+  authSuccessEl.hidden = true;
   try {
     if (authMode === "signup") {
       pendingName = name;
@@ -571,6 +584,35 @@ async function submitAuth() {
   }
 }
 document.getElementById("doLoginBtn").addEventListener("click", submitAuth);
+async function forgotPassword() {
+  const email = document.getElementById("loginEmail").value.trim();
+  if (!auth) { showAuthError("Login is not available right now. Check your internet and reload."); return; }
+  if (!email) {
+    showAuthError("Enter your email first");
+    document.getElementById("loginEmail").focus();
+    return;
+  }
+  const btn = document.getElementById("forgotPassBtn");
+  btn.disabled = true;
+  btn.textContent = "Sending...";
+  authErrorEl.hidden = true;
+  authSuccessEl.hidden = true;
+  try {
+    await auth.sendPasswordResetEmail(email);
+    showAuthSuccess("Password reset email sent. Check your inbox.");
+  } catch (err) {
+    console.error(err);
+    const code = err && err.code || "";
+    if (code.includes("user-not-found"))
+      showAuthError("No account found with this email. Try Sign up instead.");
+    else
+      showAuthError(friendlyAuthError(err));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Forgot password?";
+  }
+}
+document.getElementById("forgotPassBtn").addEventListener("click", forgotPassword);
 ["loginName", "loginEmail", "loginPass"].forEach(id =>
   document.getElementById(id).addEventListener("keydown", e => {
     if (e.key === "Enter") submitAuth();
