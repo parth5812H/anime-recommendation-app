@@ -69,9 +69,32 @@ function updateDrawerCount(id, n){
   el.textContent = n ? String(n) : "";
   el.hidden = !n;
 }
-function updateWatchedBtn(){ updateDrawerCount("watchedCount", watched.size); }
-function updateWatchingBtn(){ updateDrawerCount("watchingCount", watching.size); }
-function updateFavBtn(){ updateDrawerCount("favCount", favourites.size); }
+// v59: live progress stats in the header centre
+function updateProgressStats(){
+  const values = [
+    ["headerWatchedCount", watched.size, "Watched"],
+    ["headerWatchingCount", watching.size, "Watching"],
+    ["headerFavCount", favourites.size, "Favourites"]
+  ];
+  values.forEach(([id, count, label]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = String(count);
+    const btn = el.closest(".progress-stat");
+    if (btn) {
+      btn.setAttribute("aria-label", `Open ${label} list, ${count} anime`);
+      btn.title = `${count} ${label}`;
+    }
+  });
+}
+function updateWatchedBtn(){ updateDrawerCount("watchedCount", watched.size); updateProgressStats(); }
+function updateWatchingBtn(){ updateDrawerCount("watchingCount", watching.size); updateProgressStats(); }
+function updateFavBtn(){ updateDrawerCount("favCount", favourites.size); updateProgressStats(); }
+document.querySelectorAll("[data-progress-list]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.getElementById(btn.dataset.progressList)?.click();
+  });
+});
 
 // v57: small toast + auto-move a finished anime from Watching to Watched
 let toastTimer = null;

@@ -709,3 +709,32 @@ footer{line-height:1.6;padding-inline:8px}
 .observer-toast.show{opacity:1;transform:translate(-50%,0)}
 @media (max-width:640px){.observer-toast{bottom:16px;font-size:13px}}
 @media (prefers-reduced-motion:reduce){.observer-toast{transition:none}}
+
+/* ===== v59: user progress stats in header centre ===== */
+.topbar{grid-template-columns:auto minmax(0,1fr) auto}
+.progress-stats{justify-self:center;display:flex;align-items:center;gap:3px;min-width:0;
+  padding:5px 7px;border-radius:999px;background:rgba(255,255,255,.055);
+  border:1px solid rgba(244,114,182,.28);box-shadow:0 8px 24px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.06);
+  backdrop-filter:blur(10px);white-space:nowrap}
+.progress-stat{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:7px 10px;
+  border:1px solid transparent;border-radius:999px;background:transparent;color:#e5e7eb;
+  font-size:13.5px;font-weight:600;line-height:1;box-shadow:none}
+.progress-stat::after{display:none}
+.progress-stat:hover{transform:none;filter:none;box-shadow:none;background:rgba(244,114,182,.12);
+  border-color:rgba(244,114,182,.28);color:#fff}
+.progress-stat:active{transform:scale(.97)}
+.progress-stat:focus-visible{outline:2px solid #f472b6;outline-offset:2px}
+.progress-stat svg{width:16px;height:16px;flex:0 0 auto}
+.progress-stat strong{font-size:15px;font-weight:800;color:#fff}
+.watched-stat svg{color:#4ade80}
+.watching-stat svg{color:#38bdf8}
+.favourites-stat svg{color:#fb7185}
+.progress-dot{color:rgba(249,168,212,.65);font-weight:800}
+@media (max-width:1120px){
+  .progress-stat{padding:7px 8px}
+  .progress-stat span{display:none}
+}
+@media (max-width:640px){
+  .topbar{grid-template-columns:auto minmax(0,1fr)}
+  .progress-stats{display:none}
+}
