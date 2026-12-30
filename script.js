@@ -251,7 +251,6 @@ function doSearch() {
   currentUrl = `${API}/anime?q=${encodeURIComponent(q)}&order_by=score&sort=desc&sfw=true&limit=24`;
   load(currentUrl, 1, false);
 }
-document.getElementById("searchBtn").addEventListener("click", doSearch);
 searchInput.addEventListener("keydown", e => { if (e.key === "Enter") doSearch(); });
 
 document.getElementById("randomBtn").addEventListener("click", async () => {
@@ -286,11 +285,20 @@ function saveWatchedData(a){
   if (watched.has(a.mal_id)) d[a.mal_id] = a; else delete d[a.mal_id];
   localStorage.setItem("watchedAnimeData", JSON.stringify(d));
 }
-document.getElementById("homeBtn").addEventListener("click", () => {
+function goHome() {
   searchInput.value = "";
   hideWatchedEl.checked = false;
   setMode("season", document.querySelector('[data-mode="season"]'));
   window.scrollTo({top:0, behavior:"smooth"});
+}
+document.getElementById("homeBtn").addEventListener("click", goHome);
+["homeWordmark", "drawerWordmark"].forEach(id => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener("click", goHome);
+  el.addEventListener("keydown", e => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); goHome(); }
+  });
 });
 document.getElementById("watchedListBtn").addEventListener("click", () => {
   currentView = "watched";
@@ -389,6 +397,13 @@ updateWatchedBtn();
   });
   backdrop.addEventListener("click", closeDrawer);
   document.getElementById("drawerCloseBtn").addEventListener("click", closeDrawer);
+  const drawerWordmark = document.getElementById("drawerWordmark");
+  if (drawerWordmark) {
+    drawerWordmark.addEventListener("click", closeDrawer);
+    drawerWordmark.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === " ") closeDrawer();
+    });
+  }
   drawer.querySelectorAll(".drawer-nav button").forEach(btn =>
     btn.addEventListener("click", closeDrawer));
   document.addEventListener("keydown", e => {
