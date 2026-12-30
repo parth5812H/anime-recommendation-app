@@ -197,7 +197,8 @@ body.drawer-open{overflow:hidden}
 @media (prefers-reduced-motion:reduce){.side-drawer,.drawer-backdrop,.hamburger span{transition:none}}
 
 /* Observer logo */
-.app-logo{display:block;width:112px;height:112px;margin:14px auto 2px;border-radius:28px;filter:drop-shadow(0 0 22px rgba(236,72,153,.45)) drop-shadow(0 6px 18px rgba(0,0,0,.5));animation:logoFloat 5s ease-in-out infinite}
+.app-logo{display:block;width:140px;height:140px;box-sizing:border-box;padding:10px;margin:16px auto 4px;border-radius:50%;background:radial-gradient(circle at 50% 45%,rgba(255,182,213,.55) 0%,rgba(236,72,153,.38) 38%,rgba(139,92,246,.28) 62%,rgba(139,92,246,0) 78%);box-shadow:0 0 0 2px rgba(244,114,182,.55),0 0 34px 10px rgba(236,72,153,.55),0 0 72px 24px rgba(139,92,246,.38),inset 0 0 28px rgba(255,255,255,.22);filter:brightness(1.14) saturate(1.18) drop-shadow(0 0 18px rgba(244,114,182,.95)) drop-shadow(0 8px 22px rgba(0,0,0,.55));animation:logoFloat 5s ease-in-out infinite,logoPulse 2.8s ease-in-out infinite}
 @keyframes logoFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
-@media (max-width:560px){.app-logo{width:92px;height:92px}}
+@keyframes logoPulse{0%,100%{box-shadow:0 0 0 2px rgba(244,114,182,.5),0 0 30px 8px rgba(236,72,153,.5),0 0 64px 20px rgba(139,92,246,.34),inset 0 0 24px rgba(255,255,255,.18)}50%{box-shadow:0 0 0 3px rgba(249,168,212,.85),0 0 46px 16px rgba(236,72,153,.75),0 0 92px 34px rgba(139,92,246,.52),inset 0 0 36px rgba(255,255,255,.3)}}
+@media (max-width:560px){.app-logo{width:112px;height:112px;padding:8px}}
 @media (prefers-reduced-motion:reduce){.app-logo{animation:none}}
