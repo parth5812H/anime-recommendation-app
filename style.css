@@ -366,3 +366,39 @@ footer{line-height:1.6;padding-inline:8px}
   input[type="search"]{width:min(150px,100%)}
   input[type="search"]:focus{width:100%}
 }
+
+/* ===== v26: compact category buttons on mobile (~30% of screen) ===== */
+@media (max-width:640px){
+  .moods{gap:6px;margin:6px 0 8px;justify-content:center}
+  .moods button{
+    flex:1 1 auto;
+    min-height:36px;
+    padding:7px 10px;
+    font-size:12.5px;
+    line-height:1.15;
+    letter-spacing:-.01em;
+    white-space:nowrap;
+  }
+  .hide-watched{
+    min-height:40px;
+    margin:2px 0 6px;
+    padding:6px 12px 6px 9px;
+    font-size:13px;
+    gap:8px;
+  }
+  .hide-watched .toggle-track{width:44px;height:24px}
+  .hide-watched .toggle-knob{width:18px;height:18px}
+  .hide-watched:active .toggle-knob{width:22px}
+  .hide-watched .toggle-input:checked + .toggle-track .toggle-knob{transform:translate(20px,-50%)}
+  .hide-watched:active .toggle-input:checked + .toggle-track .toggle-knob{transform:translate(16px,-50%)}
+  .status{margin:4px auto 6px;font-size:13px}
+}
+@media (max-width:380px){
+  .moods{gap:5px;margin:5px 0 7px}
+  .moods button{
+    min-height:34px;
+    padding:6px 8px;
+    font-size:12px;
+  }
+  .hide-watched{min-height:38px;padding:5px 11px 5px 8px;font-size:12.5px}
+}
