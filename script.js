@@ -262,6 +262,8 @@ function moveGlide(btn, animate = true) {
   if (!btn) { glidePill.style.opacity = "0"; return; }
   if (!glidePlaced) { animate = false; glidePlaced = true; }
   if (!animate) glidePill.classList.add("no-anim");
+  const catColor = getComputedStyle(btn).getPropertyValue("--cat-color").trim();
+  if (catColor) glidePill.style.setProperty("--glide-color", catColor);
   glidePill.style.width = btn.offsetWidth + "px";
   glidePill.style.height = btn.offsetHeight + "px";
   glidePill.style.transform = `translate(${btn.offsetLeft}px, ${btn.offsetTop}px)`;
@@ -270,7 +272,7 @@ function moveGlide(btn, animate = true) {
 }
 function hideGlide() { glidePill.style.opacity = "0"; }
 function syncGlide() {
-  moveGlide(document.querySelector("button[data-mode].active"), false);
+  moveGlide(document.querySelector(".moods button.active"), false);
 }
 window.addEventListener("resize", syncGlide);
 window.addEventListener("load", syncGlide);
@@ -318,8 +320,9 @@ if (searchClear) {
 document.getElementById("randomBtn").addEventListener("click", async () => {
   currentView = "browse";
   document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
-  document.getElementById("randomBtn").classList.add("active");
-  hideGlide();
+  const randomBtn = document.getElementById("randomBtn");
+  randomBtn.classList.add("active");
+  moveGlide(randomBtn);
   statusEl.textContent = "";
   showSkeletons(4);
   try {

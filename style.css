@@ -591,3 +591,24 @@ footer{line-height:1.6;padding-inline:8px}
 .moods button[data-mode="dark"].active .cat-icon{fill-opacity:1}
 .moods .age-badge{transition:color .3s ease,border-color .3s ease,background-color .3s ease}
 .moods button[data-mode="ecchi"].active .age-badge{background-color:#ef4444;border-color:#ef4444;color:#fff}
+
+/* ===== v49: clean active category state =====
+   Bright green glide pill clashed with colored icons (red heart on green)
+   and pink outline; Surprise Me had no pill at all. Now the gliding pill is
+   a subtle translucent tint of the selected category's own color, the
+   border matches that color, text stays white/bold, icon keeps v48 fill.
+   Same treatment for Surprise Me (green shuffle on green tint). */
+.glide-pill{background:rgba(255,255,255,.08);
+  background:color-mix(in srgb,var(--glide-color,#ffffff) 18%,rgba(10,10,22,.55));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 8px 22px rgba(0,0,0,.35);
+  transition:transform .45s cubic-bezier(.22,1,.36,1),width .45s cubic-bezier(.22,1,.36,1),
+    height .45s cubic-bezier(.22,1,.36,1),opacity .3s ease,background-color .45s ease}
+.moods button.active{background:transparent;color:#fff;font-weight:800;
+  border-color:var(--cat-color,rgba(244,114,182,.9));
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--cat-color,#f472b6) 45%,transparent),
+    0 8px 22px rgba(0,0,0,.35)}
+.moods button.active:hover{background:transparent;
+  border-color:var(--cat-color,rgba(244,114,182,.9));
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--cat-color,#f472b6) 55%,transparent),
+    0 8px 22px rgba(0,0,0,.35)}
+.moods button.active:focus-visible{outline:2px solid var(--cat-color,#f472b6);outline-offset:2px}
