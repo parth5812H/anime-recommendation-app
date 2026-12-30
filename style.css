@@ -23,7 +23,14 @@ input[type="search"]{width:min(540px,100%);padding:15px 20px;border-radius:999px
   background:rgba(255,255,255,.08);color:var(--text);font-size:16px;outline:none;backdrop-filter:blur(8px);transition:.25s}
 input[type="search"]::placeholder{color:#94a3b8}
 input[type="search"]:focus{border-color:var(--accent);box-shadow:0 0 0 4px rgba(249,115,22,.25)}
-.moods{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:18px 0}
+.moods{position:relative;display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:18px 0}
+.glide-pill{position:absolute;left:0;top:0;border-radius:999px;pointer-events:none;opacity:0;z-index:0;
+  background:linear-gradient(135deg,#16a34a,var(--green));box-shadow:0 10px 24px rgba(34,197,94,.35);
+  transition:transform .45s cubic-bezier(.22,1,.36,1),width .45s cubic-bezier(.22,1,.36,1),height .45s cubic-bezier(.22,1,.36,1),opacity .3s ease}
+.glide-pill.no-anim{transition:none}
+.moods button{position:relative;z-index:1;background:rgba(255,255,255,.07);backdrop-filter:blur(8px)}
+.moods button:hover{transform:none;background:rgba(255,255,255,.14);box-shadow:none}
+.moods button.active{background:transparent;box-shadow:none;border-color:rgba(34,197,94,.7)}
 button{border:1px solid rgba(255,255,255,.15);border-radius:999px;padding:12px 20px;cursor:pointer;font-weight:700;font-size:15px;color:#fff;
   background:linear-gradient(135deg,var(--accent),var(--accent2));transition:transform .18s,box-shadow .18s,filter .18s}
 button:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(236,72,153,.35);filter:brightness(1.08)}

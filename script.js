@@ -131,9 +131,35 @@ async function loadDub() {
   }
 }
 
+// Gliding tab: sliding pill indicator behind the active category button
+const moodsEl = document.querySelector(".moods");
+const glidePill = document.createElement("span");
+glidePill.className = "glide-pill";
+glidePill.setAttribute("aria-hidden", "true");
+moodsEl.prepend(glidePill);
+
+let glidePlaced = false;
+function moveGlide(btn, animate = true) {
+  if (!btn) { glidePill.style.opacity = "0"; return; }
+  if (!glidePlaced) { animate = false; glidePlaced = true; }
+  if (!animate) glidePill.classList.add("no-anim");
+  glidePill.style.width = btn.offsetWidth + "px";
+  glidePill.style.height = btn.offsetHeight + "px";
+  glidePill.style.transform = `translate(${btn.offsetLeft}px, ${btn.offsetTop}px)`;
+  glidePill.style.opacity = "1";
+  if (!animate) requestAnimationFrame(() => glidePill.classList.remove("no-anim"));
+}
+function hideGlide() { glidePill.style.opacity = "0"; }
+function syncGlide() {
+  moveGlide(document.querySelector("button[data-mode].active"), false);
+}
+window.addEventListener("resize", syncGlide);
+window.addEventListener("load", syncGlide);
+
 function setMode(mode, btn) {
   document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
   if (btn) btn.classList.add("active");
+  moveGlide(btn);
   if (mode === "dub") { loadDub(); return; }
   currentUrl = modes[mode]();
   load(currentUrl, 1, false);
@@ -147,6 +173,7 @@ function doSearch() {
   const q = searchInput.value.trim();
   if (!q) return;
   document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
+  hideGlide();
   currentUrl = `${API}/anime?q=${encodeURIComponent(q)}&order_by=score&sort=desc&sfw=true&limit=24`;
   load(currentUrl, 1, false);
 }
@@ -154,6 +181,8 @@ document.getElementById("searchBtn").addEventListener("click", doSearch);
 searchInput.addEventListener("keydown", e => { if (e.key === "Enter") doSearch(); });
 
 document.getElementById("randomBtn").addEventListener("click", async () => {
+  document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
+  hideGlide();
   statusEl.textContent = "Picking a random anime...";
   try {
     const res = await fetch(`${API}/random/anime`);
@@ -188,6 +217,7 @@ document.getElementById("homeBtn").addEventListener("click", () => {
 });
 document.getElementById("watchedListBtn").addEventListener("click", () => {
   document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
+  hideGlide();
   const items = Object.values(watchedData());
   currentItems = items;
   hasNextPage = false;
