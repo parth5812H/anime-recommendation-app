@@ -570,7 +570,7 @@ footer{line-height:1.6;padding-inline:8px}
 
 /* ===== v48: selected category icon fills with its category color ===== */
 .moods button[data-mode="season"]{--cat-color:#2dd4bf}
-.moods button[data-mode="upcoming"]{--cat-color:#fbbf24}
+.moods button[data-mode="upcoming"]{--cat-color:#cbd5e1}
 .moods button[data-mode="top"]{--cat-color:#facc15}
 .moods button[data-mode="popular"]{--cat-color:#fb923c}
 .moods button[data-mode="isekai"]{--cat-color:#a78bfa}
