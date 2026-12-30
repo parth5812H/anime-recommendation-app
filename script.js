@@ -12,6 +12,7 @@ let totalPages = 1;
 let currentItems = [];
 
 const watched = new Set(JSON.parse(localStorage.getItem("watchedAnime") || "[]"));
+const watching = new Set(JSON.parse(localStorage.getItem("watchingAnime") || "[]"));
 const favourites = new Set(JSON.parse(localStorage.getItem("favouriteAnime") || "[]"));
 let currentView = "browse";
 
@@ -36,6 +37,25 @@ function saveFavourites() {
   localStorage.setItem("favouriteAnime", JSON.stringify([...favourites]));
   scheduleCloudSave();
 }
+function saveWatching() {
+  localStorage.setItem("watchingAnime", JSON.stringify([...watching]));
+  scheduleCloudSave();
+}
+const watchingData = () => JSON.parse(localStorage.getItem("watchingAnimeData") || "{}");
+function saveWatchingData(a, currentEpisode){
+  const d = watchingData();
+  if (watching.has(a.mal_id)) {
+    const prevEp = Number(d[a.mal_id]?.currentEpisode) || 0;
+    d[a.mal_id] = {...pruneAnime(a),
+      currentEpisode: currentEpisode === undefined ? prevEp : Math.max(0, Math.floor(currentEpisode) || 0)};
+  } else delete d[a.mal_id];
+  localStorage.setItem("watchingAnimeData", JSON.stringify(d));
+  scheduleCloudSave();
+}
+function currentEpisodeOf(id){
+  const ep = Number(watchingData()[id]?.currentEpisode);
+  return Number.isFinite(ep) && ep > 0 ? Math.floor(ep) : 0;
+}
 const favouriteData = () => JSON.parse(localStorage.getItem("favouriteAnimeData") || "{}");
 function saveFavouriteData(a){
   const d = favouriteData();
@@ -50,6 +70,7 @@ function updateDrawerCount(id, n){
   el.hidden = !n;
 }
 function updateWatchedBtn(){ updateDrawerCount("watchedCount", watched.size); }
+function updateWatchingBtn(){ updateDrawerCount("watchingCount", watching.size); }
 function updateFavBtn(){ updateDrawerCount("favCount", favourites.size); }
 function setDrawerActive(id){
   document.querySelectorAll(".drawer-nav .drawer-item").forEach(b => {
@@ -133,7 +154,10 @@ function render() {
       .map(g => `<span class="tag">${escapeHtml(g.name)}</span>`).join("");
     const synopsis = a.synopsis ? escapeHtml(a.synopsis.slice(0, 180)) + "..." : "No synopsis available yet.";
     const isWatched = watched.has(a.mal_id);
+    const isWatching = watching.has(a.mal_id);
     const isFav = favourites.has(a.mal_id);
+    const curEp = isWatching ? currentEpisodeOf(a.mal_id) : 0;
+    const totalEp = Number(a.episodes) > 0 ? Number(a.episodes) : null;
     const heartPath = "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z";
     return `<article class="card" style="animation-delay:${Math.min(idx, 11) * 45}ms">
       <button class="fav-btn ${isFav ? "faved" : ""}" data-fav-id="${a.mal_id}" aria-label="${isFav ? "Remove from favourites" : "Add to favourites"}" title="${isFav ? "Remove from favourites" : "Add to favourites"}">
@@ -152,9 +176,20 @@ function render() {
         <p class="meta">⭐ ${a.score ?? "N/A"} · ${a.year ?? a.aired?.prop?.from?.year ?? "TBA"} · ${a.episodes ?? "?"} episodes</p>
         <p class="synopsis">${synopsis}</p>
         <a href="${a.url}" target="_blank" rel="noopener">View on MyAnimeList</a>
-        <button class="watched-btn ${isWatched ? "done" : ""}" data-id="${a.mal_id}">
-          ${isWatched ? "✅ Watched" : "Mark as Watched"}
-        </button>
+        <div class="card-actions">
+          <button class="watched-btn ${isWatched ? "done" : ""}" data-id="${a.mal_id}">
+            ${isWatched ? "✅ Watched" : "Mark as Watched"}
+          </button>
+          <button class="watching-btn ${isWatching ? "active-watching" : ""}" data-watching-id="${a.mal_id}" aria-pressed="${isWatching}" title="${isWatching ? "Remove from Currently Watching" : "Add to Currently Watching"}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span>Watching</span>
+          </button>
+        </div>
+        ${isWatching ? `<div class="episode-progress" data-ep-progress="${a.mal_id}">
+          <button type="button" class="ep-btn" data-ep-change="-1" data-id="${a.mal_id}" aria-label="One episode less" ${curEp <= 0 ? "disabled" : ""}>−</button>
+          <span class="ep-label">Ep <strong data-ep-value>${curEp}</strong> / ${totalEp ?? "?"}</span>
+          <button type="button" class="ep-btn" data-ep-change="1" data-id="${a.mal_id}" aria-label="One episode more" ${totalEp !== null && curEp >= totalEp ? "disabled" : ""}>+</button>
+        </div>` : ""}
       </div>
     </article>`;
   }).join("") || "<p>No anime found. Try another search.</p>";
@@ -168,6 +203,38 @@ function render() {
       const found = currentItems.find(a => a.mal_id === id);
       if (found) saveWatchedData(found);
       render();
+    });
+  });
+  document.querySelectorAll(".watching-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const id = Number(btn.dataset.watchingId);
+      watching.has(id) ? watching.delete(id) : watching.add(id);
+      saveWatching();
+      updateWatchingBtn();
+      const found = currentItems.find(a => a.mal_id === id);
+      if (found) saveWatchingData(found);
+      if (currentView === "watching") showWatching(); else render();
+    });
+  });
+  document.querySelectorAll(".ep-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const id = Number(btn.dataset.id);
+      const delta = Number(btn.dataset.epChange) || 0;
+      const found = currentItems.find(a => a.mal_id === id);
+      const total = Number(found?.episodes) > 0 ? Number(found.episodes) : null;
+      let ep = currentEpisodeOf(id) + delta;
+      ep = Math.max(0, total !== null ? Math.min(ep, total) : ep);
+      const d = watchingData();
+      if (d[id]) d[id] = {...d[id], currentEpisode: ep};
+      else if (found) d[id] = {...pruneAnime(found), currentEpisode: ep};
+      localStorage.setItem("watchingAnimeData", JSON.stringify(d));
+      scheduleCloudSave();
+      const row = btn.closest(".episode-progress");
+      if (row) {
+        row.querySelector("[data-ep-value]").textContent = ep;
+        row.querySelector('[data-ep-change="-1"]').disabled = ep <= 0;
+        row.querySelector('[data-ep-change="1"]').disabled = total !== null && ep >= total;
+      }
     });
   });
   document.querySelectorAll(".fav-btn").forEach(btn => {
@@ -425,7 +492,9 @@ function pruneAnime(a) {
                    large_image_url: a.images?.jpg?.large_image_url || ""}},
     genres: (a.genres || []).map(g => ({name: g.name})),
     themes: (a.themes || []).map(g => ({name: g.name})),
-    aired: {prop: {from: {year: a.aired?.prop?.from?.year ?? null}}}
+    aired: {prop: {from: {year: a.aired?.prop?.from?.year ?? null}}},
+    ...(Number.isFinite(Number(a.currentEpisode)) && a.currentEpisode !== undefined
+      ? {currentEpisode: Math.max(0, Math.floor(Number(a.currentEpisode)) || 0)} : {})
   };
 }
 function pruneDataMap(map) {
@@ -447,6 +516,8 @@ async function saveToCloud() {
       email: currentUser.email || "",
       watchedAnime: [...watched],
       watchedAnimeData: pruneDataMap(watchedData()),
+      watchingAnime: [...watching],
+      watchingAnimeData: pruneDataMap(watchingData()),
       favouriteAnime: [...favourites],
       favouriteAnimeData: pruneDataMap(favouriteData()),
       updatedAt: firebase.firestore.FieldValue.serverTimestamp()
@@ -462,16 +533,29 @@ async function mergeFromCloud(user) {
     const cloud = snap.exists ? (snap.data() || {}) : {};
     if (!user.displayName && cloud.name) pendingName = cloud.name;
     (cloud.watchedAnime || []).forEach(id => watched.add(Number(id)));
+    (cloud.watchingAnime || []).forEach(id => watching.add(Number(id)));
     (cloud.favouriteAnime || []).forEach(id => favourites.add(Number(id)));
     localStorage.setItem("watchedAnimeData",
       JSON.stringify({...pruneDataMap(cloud.watchedAnimeData), ...watchedData()}));
     localStorage.setItem("favouriteAnimeData",
       JSON.stringify({...pruneDataMap(cloud.favouriteAnimeData), ...favouriteData()}));
+    // Watching: union of both sides, keep the higher episode progress.
+    const mergedWatching = {...pruneDataMap(cloud.watchingAnimeData)};
+    for (const [id, item] of Object.entries(watchingData())) {
+      const cloudEp = Number(mergedWatching[id]?.currentEpisode) || 0;
+      const localEp = Number(item?.currentEpisode) || 0;
+      mergedWatching[id] = {...mergedWatching[id], ...item,
+        currentEpisode: Math.max(cloudEp, localEp)};
+    }
+    localStorage.setItem("watchingAnimeData", JSON.stringify(mergedWatching));
     localStorage.setItem("watchedAnime", JSON.stringify([...watched]));
+    localStorage.setItem("watchingAnime", JSON.stringify([...watching]));
     localStorage.setItem("favouriteAnime", JSON.stringify([...favourites]));
-    updateWatchedBtn(); updateFavBtn();
+    updateWatchedBtn(); updateWatchingBtn(); updateFavBtn();
     if (currentView === "watched") {
       currentItems = Object.values(watchedData()); render();
+    } else if (currentView === "watching") {
+      currentItems = Object.values(watchingData()); render();
     } else if (currentView === "favourites") {
       currentItems = Object.values(favouriteData()); render();
     } else if (currentItems.length) {
@@ -515,8 +599,8 @@ function setAuthMode(mode) {
   document.getElementById("loginPass").autocomplete = signup ? "new-password" : "current-password";
   document.getElementById("authTitle").textContent = signup ? "Create your account" : "Login to Observer";
   document.getElementById("authNote").textContent = signup
-    ? "Sign up to sync your Watched list and Favourites on every device."
-    : "Login to sync your Watched list and Favourites on every device.";
+    ? "Sign up to sync your Watched, Currently Watching and Favourites on every device."
+    : "Login to sync your Watched, Currently Watching and Favourites on every device.";
   document.getElementById("doLoginBtn").textContent = signup ? "Sign up" : "Login";
   document.getElementById("forgotRow").hidden = signup;
   authErrorEl.hidden = true;
@@ -651,6 +735,25 @@ function showFavourites(){
     : "No favourites yet. Tap the heart on any anime to add it here.";
   render();
 }
+function showWatching(){
+  currentView = "watching";
+  document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
+  document.getElementById("randomBtn")?.classList.remove("active");
+  hideGlide();
+  const items = Object.values(watchingData());
+  currentItems = items;
+  hasNextPage = false;
+  totalPages = 1;
+  statusEl.textContent = items.length
+    ? `Currently Watching — ${items.length} anime`
+    : "Nothing here yet. Tap Watching on any anime to track your episode progress.";
+  render();
+}
+document.getElementById("watchingListBtn").addEventListener("click", () => {
+  setDrawerActive("watchingListBtn");
+  showWatching();
+  window.scrollTo({top:0, behavior:"smooth"});
+});
 document.getElementById("favListBtn").addEventListener("click", () => {
   setDrawerActive("favListBtn");
   showFavourites();
@@ -658,19 +761,25 @@ document.getElementById("favListBtn").addEventListener("click", () => {
 });
 updateFavBtn();
 updateWatchedBtn();
+updateWatchingBtn();
 
 
 
-// ===== Import Watched List (v55) =====
+// ===== Import Anime List (v55, target + episode in v56) =====
 const importModal = document.getElementById("importModal");
 const importTextEl = document.getElementById("importText");
 const importProgressEl = document.getElementById("importProgress");
 const importSummaryEl = document.getElementById("importSummary");
 const doImportBtn = document.getElementById("doImportBtn");
+const importTargetEl = document.getElementById("importTarget");
 const closeImportBtn = document.getElementById("closeImportBtn");
 let importingWatched = false;
 let cancelImportWatched = false;
 
+function importEpisodeOf(line) {
+  const m = String(line || "").match(/\b(\d+)\s*(?:ep|eps|episode|episodes)\b/i);
+  return m ? Math.max(0, parseInt(m[1], 10) || 0) : null;
+}
 function cleanImportName(line) {
   let name = String(line || "").trim();
   name = name.replace(/^[-*•\d.)\s]+/, "");                 // bullets / numbering
@@ -736,15 +845,24 @@ function showImportSummary(added, already, notFound, stopped) {
         `<ul class="import-notfound">${notFound.map(n => `<li>${escapeHtml(n)}</li>`).join("")}</ul>`
       : "");
 }
-async function importWatchedList() {
+async function importAnimeList() {
   if (importingWatched) return;
-  const seen = new Set();
-  const names = [];
+  const target = importTargetEl && importTargetEl.value === "watching" ? "watching" : "watched";
+  const targetSet = target === "watching" ? watching : watched;
+  const targetLabel = target === "watching" ? "Currently Watching" : "Watched";
+  const seen = new Map();
   for (const line of importTextEl.value.split(/\r?\n/)) {
     const name = cleanImportName(line);
+    if (!name) continue;
     const key = name.toLowerCase();
-    if (name && !seen.has(key)) { seen.add(key); names.push(name); }
+    const episode = importEpisodeOf(line);
+    if (!seen.has(key)) seen.set(key, {name, episode});
+    else if (episode !== null) {
+      const prev = seen.get(key);
+      prev.episode = Math.max(prev.episode || 0, episode);
+    }
   }
+  const names = [...seen.values()];
   importSummaryEl.hidden = true;
   importSummaryEl.innerHTML = "";
   if (!names.length) {
@@ -759,14 +877,18 @@ async function importWatchedList() {
   doImportBtn.textContent = "Importing...";
   closeImportBtn.textContent = "Cancel import";
   importTextEl.disabled = true;
+  if (importTargetEl) importTargetEl.disabled = true;
   importProgressEl.hidden = false;
 
   let added = 0, already = 0;
   const notFound = [];
-  const data = watchedData();
+  const data = target === "watching" ? watchingData() : watchedData();
+  const dataKey = target === "watching" ? "watchingAnimeData" : "watchedAnimeData";
+  const idsKey = target === "watching" ? "watchingAnime" : "watchedAnime";
+  const updateCount = target === "watching" ? updateWatchingBtn : updateWatchedBtn;
   let processed = 0;
   try {
-    for (const name of names) {
+    for (const {name, episode} of names) {
       if (cancelImportWatched) break;
       processed++;
       importProgressEl.textContent = `Importing ${processed}/${names.length}... ${name}`;
@@ -779,54 +901,77 @@ async function importWatchedList() {
         }
         if (!best || bestScore < 0.34) {
           notFound.push(name);
-        } else if (watched.has(best.mal_id)) {
-          already++;
-          if (!data[best.mal_id]) data[best.mal_id] = pruneAnime(best);
         } else {
-          watched.add(best.mal_id);
-          data[best.mal_id] = pruneAnime(best);
-          added++;
+          const total = Number(best.episodes) > 0 ? Number(best.episodes) : null;
+          const ep = episode === null ? null
+            : Math.max(0, total !== null ? Math.min(episode, total) : episode);
+          if (targetSet.has(best.mal_id)) {
+            already++;
+            if (!data[best.mal_id]) {
+              data[best.mal_id] = pruneAnime(best);
+              if (target === "watching") data[best.mal_id].currentEpisode = ep ?? 0;
+            } else if (target === "watching" && ep !== null) {
+              data[best.mal_id].currentEpisode =
+                Math.max(Number(data[best.mal_id].currentEpisode) || 0, ep);
+            }
+          } else {
+            targetSet.add(best.mal_id);
+            data[best.mal_id] = pruneAnime(best);
+            if (target === "watching") data[best.mal_id].currentEpisode = ep ?? 0;
+            added++;
+          }
         }
       } catch (err) {
         console.error("Import search failed", name, err);
         notFound.push(name);
       }
       if (processed % 10 === 0) {  // keep progress safe if the tab closes mid-import
-        localStorage.setItem("watchedAnimeData", JSON.stringify(data));
-        localStorage.setItem("watchedAnime", JSON.stringify([...watched]));
-        updateWatchedBtn();
+        localStorage.setItem(dataKey, JSON.stringify(data));
+        localStorage.setItem(idsKey, JSON.stringify([...targetSet]));
+        updateCount();
       }
       if (processed < names.length && !cancelImportWatched) await importSleep(350);
     }
   } finally {
-    localStorage.setItem("watchedAnimeData", JSON.stringify(data));
-    saveWatched();               // localStorage + Firestore sync when logged in
-    updateWatchedBtn();
-    if (currentView === "watched") {
-      currentItems = Object.values(watchedData());
-      statusEl.textContent = currentItems.length
-        ? `✅ Your Watched List — ${currentItems.length} anime`
-        : "Your watched list is empty. Mark some anime as Watched first.";
-      render();
+    localStorage.setItem(dataKey, JSON.stringify(data));
+    if (target === "watching") saveWatching(); else saveWatched();
+    updateCount();
+    if (currentView === target) {
+      if (target === "watching") showWatching();
+      else {
+        currentItems = Object.values(watchedData());
+        statusEl.textContent = currentItems.length
+          ? `✅ Your Watched List — ${currentItems.length} anime`
+          : "Your watched list is empty. Mark some anime as Watched first.";
+        render();
+      }
     } else if (currentItems.length) {
       render();
     }
     importingWatched = false;
     doImportBtn.disabled = false;
-    doImportBtn.textContent = "Import to Watched";
+    syncImportTargetLabel();
     closeImportBtn.textContent = "Close";
     importTextEl.disabled = false;
+    if (importTargetEl) importTargetEl.disabled = false;
     importProgressEl.textContent = cancelImportWatched
       ? `Stopped after ${processed}/${names.length}.`
-      : `Done — checked ${names.length} name${names.length === 1 ? "" : "s"}.`;
+      : `Done — checked ${names.length} name${names.length === 1 ? "" : "s"} for ${targetLabel}.`;
     showImportSummary(added, already, notFound, cancelImportWatched);
   }
 }
+function syncImportTargetLabel() {
+  if (!importingWatched) {
+    doImportBtn.textContent = importTargetEl && importTargetEl.value === "watching"
+      ? "Import to Currently Watching" : "Import to Watched";
+  }
+}
+if (importTargetEl) importTargetEl.addEventListener("change", syncImportTargetLabel);
 document.getElementById("importBtn").addEventListener("click", () => {
   importModal.hidden = false;
   importTextEl.focus();
 });
-doImportBtn.addEventListener("click", importWatchedList);
+doImportBtn.addEventListener("click", importAnimeList);
 closeImportBtn.addEventListener("click", () => {
   if (importingWatched) { cancelImportWatched = true; closeImportBtn.textContent = "Stopping..."; }
   else importModal.hidden = true;
@@ -839,7 +984,7 @@ document.addEventListener("keydown", e => {
 });
 
 
-// Hamburger drawer (left sidebar): Home / Watched / Favourites / Import / Login
+// Hamburger drawer (left sidebar): Home / Watched / Watching / Favourites / Import / Login
 (function sideDrawer(){
   const drawer = document.getElementById("sideDrawer");
   const backdrop = document.getElementById("drawerBackdrop");

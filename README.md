@@ -9,8 +9,9 @@ A live anime discovery web app powered by the free [Tenrai API](https://tenrai.o
 - 🔍 Search any anime by name
 - 🎲 Surprise Me random anime pick
 - Poster, score, year, episode count and synopsis on every card
-- ✅ Mark as Watched and ❤️ Favourites, saved in the browser with localStorage
-- 🔐 Real account login (Firebase Auth) — Watched list and Favourites sync across devices with Cloud Firestore
+- ✅ Mark as Watched, 👀 Currently Watching with episode progress (+ / − per anime), and ❤️ Favourites, saved in the browser with localStorage
+- 📥 Import a pasted anime list into Watched or Currently Watching (a count like “7 ep” sets the starting episode)
+- 🔐 Real account login (Firebase Auth) — Watched, Currently Watching and Favourites sync across devices with Cloud Firestore
 - 📄 Pagination bar to browse thousands of anime
 - 🙈 Hide watched anime
 - Responsive design for mobile and desktop
