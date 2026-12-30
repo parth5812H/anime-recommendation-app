@@ -1,13 +1,14 @@
 const API = "https://api.tenrai.org/v1";
 const resultsEl = document.getElementById("results");
 const statusEl = document.getElementById("status");
-const loadMoreBtn = document.getElementById("loadMoreBtn");
+const paginationEl = document.getElementById("pagination");
 const hideWatchedEl = document.getElementById("hideWatched");
 const searchInput = document.getElementById("searchInput");
 
 let currentUrl = "";
 let currentPage = 1;
 let hasNextPage = false;
+let totalPages = 1;
 let currentItems = [];
 
 const watched = new Set(JSON.parse(localStorage.getItem("watchedAnime") || "[]"));
@@ -76,6 +77,48 @@ function escapeHtml(text = "") {
   return text.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
 
+
+// Pagination bar: < 1 2 3 4 ... 24 > 
+function pageWindow(current, total) {
+  if (total <= 7) return Array.from({length: total}, (_, i) => i + 1);
+  if (current <= 3) return [1, 2, 3, 4, "\u2026", total];
+  if (current >= total - 2) return [1, "\u2026", total - 3, total - 2, total - 1, total];
+  return [1, "\u2026", current - 1, current, current + 1, "\u2026", total];
+}
+function renderPagination() {
+  if (!paginationEl) return;
+  if (currentView !== "browse" || totalPages <= 1) {
+    paginationEl.hidden = true;
+    paginationEl.innerHTML = "";
+    return;
+  }
+  const btn = (label, page, opts = {}) =>
+    `<button type="button" class="page-btn${opts.active ? " active" : ""}" data-page="${page}"` +
+    `${opts.disabled ? " disabled" : ""}${opts.active ? ' aria-current="page"' : ""}` +
+    `${opts.label ? ` aria-label="${opts.label}"` : ""}>${label}</button>`;
+  const parts = [btn("\u2039", currentPage - 1, {disabled: currentPage <= 1, label: "Previous page"})];
+  for (const item of pageWindow(currentPage, totalPages)) {
+    parts.push(item === "\u2026"
+      ? '<span class="page-ellipsis" aria-hidden="true">\u2026</span>'
+      : btn(item, item, {active: item === currentPage, label: `Page ${item}`}));
+  }
+  parts.push(btn("\u203a", currentPage + 1, {disabled: currentPage >= totalPages, label: "Next page"}));
+  paginationEl.innerHTML = parts.join("");
+  paginationEl.hidden = false;
+}
+if (paginationEl) {
+  paginationEl.addEventListener("click", e => {
+    const b = e.target.closest("button[data-page]");
+    if (!b || b.disabled) return;
+    const page = Number(b.dataset.page);
+    if (!page || page === currentPage || page < 1 || page > totalPages) return;
+    load(currentUrl, page).then(() => {
+      const y = resultsEl.getBoundingClientRect().top + window.scrollY - 90;
+      window.scrollTo({top: Math.max(y, 0), behavior: "smooth"});
+    });
+  });
+}
+
 function render() {
   const hide = hideWatchedEl.checked;
   const items = currentItems.filter(a => !hide || !watched.has(a.mal_id));
@@ -142,29 +185,32 @@ function render() {
       }
     });
   });
-  loadMoreBtn.hidden = !hasNextPage;
+  renderPagination();
 }
 
-async function load(url, page = 1, append = false) {
+async function load(url, page = 1) {
   statusEl.textContent = "";
-  showSkeletons(append ? 4 : 8, append);
+  if (paginationEl) paginationEl.hidden = true;
+  showSkeletons(8);
   try {
     const joiner = url.includes("?") ? "&" : "?";
     const res = await fetch(`${url}${joiner}page=${page}`);
     if (!res.ok) throw new Error("API error " + res.status);
     const json = await res.json();
     const data = Array.isArray(json.data) ? json.data : [json.data];
-    currentItems = append ? [...currentItems, ...data] : data;
-    currentPage = page;
+    currentItems = data;
+    currentPage = json.pagination?.current_page || page;
     hasNextPage = Boolean(json.pagination?.has_next_page);
+    totalPages = json.pagination?.last_visible_page || (hasNextPage ? page + 1 : page);
     const total = json.pagination?.items?.total;
     statusEl.textContent = total
-      ? `Showing ${currentItems.length} of ${total.toLocaleString()} anime. Use Load More for more.`
+      ? `Page ${currentPage} of ${totalPages} \u00b7 ${total.toLocaleString()} anime`
       : `Showing ${currentItems.length} anime.`;
     render();
   } catch (err) {
-    if (!append) resultsEl.innerHTML = "";
-    else resultsEl.querySelectorAll(".skeleton-card").forEach(el => el.remove());
+    resultsEl.innerHTML = "";
+    totalPages = 1;
+    if (paginationEl) { paginationEl.hidden = true; paginationEl.innerHTML = ""; }
     statusEl.textContent = "Could not load anime right now. Please wait a few seconds and try again.";
     console.error(err);
   }
@@ -194,6 +240,7 @@ async function loadDub() {
     }
     currentItems = dubCache;
     hasNextPage = false;
+    totalPages = 1;
     statusEl.textContent = `Showing ${currentItems.length} popular anime with English dub.`;
     render();
   } catch (err) {
@@ -235,7 +282,7 @@ function setMode(mode, btn) {
   moveGlide(btn);
   if (mode === "dub") { loadDub(); return; }
   currentUrl = modes[mode]();
-  load(currentUrl, 1, false);
+  load(currentUrl, 1);
 }
 
 document.querySelectorAll("button[data-mode]").forEach(btn => {
@@ -249,7 +296,7 @@ function doSearch() {
   document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
   hideGlide();
   currentUrl = `${API}/anime?q=${encodeURIComponent(q)}&order_by=score&sort=desc&sfw=true&limit=24`;
-  load(currentUrl, 1, false);
+  load(currentUrl, 1);
 }
 searchInput.addEventListener("keydown", e => { if (e.key === "Enter") doSearch(); });
 const searchWrap = document.getElementById("searchWrap");
@@ -278,6 +325,7 @@ document.getElementById("randomBtn").addEventListener("click", async () => {
     const json = await res.json();
     currentItems = [json.data];
     hasNextPage = false;
+    totalPages = 1;
     statusEl.textContent = "Your random pick:";
     render();
   } catch (err) {
@@ -287,7 +335,6 @@ document.getElementById("randomBtn").addEventListener("click", async () => {
 });
 
 hideWatchedEl.addEventListener("change", render);
-loadMoreBtn.addEventListener("click", () => load(currentUrl, currentPage + 1, true));
 
 setMode("season", document.querySelector('[data-mode="season"]'));
 
@@ -323,6 +370,7 @@ document.getElementById("watchedListBtn").addEventListener("click", () => {
   const items = Object.values(watchedData());
   currentItems = items;
   hasNextPage = false;
+  totalPages = 1;
   statusEl.textContent = items.length
     ? `✅ Your Watched List — ${items.length} anime`
     : "Your watched list is empty. Mark some anime as Watched first.";
@@ -368,6 +416,7 @@ function showFavourites(){
   const items = Object.values(favouriteData());
   currentItems = items;
   hasNextPage = false;
+  totalPages = 1;
   statusEl.textContent = items.length
     ? `❤️ Your Favourites — ${items.length} anime`
     : "No favourites yet. Tap the heart on any anime to add it here.";

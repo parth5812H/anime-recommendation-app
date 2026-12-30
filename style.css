@@ -537,3 +537,23 @@ footer{line-height:1.6;padding-inline:8px}
 
 /* v44 footer legal links */
 .footer-links{display:inline-block;margin-top:6px}.footer-links a{color:#fda4af;font-weight:600;text-decoration:none}.footer-links a:hover{text-decoration:underline}
+
+/* ===== v46: pagination bar (replaces Load More) ===== */
+.pagination{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;margin:34px auto 6px}
+.pagination[hidden]{display:none}
+.pagination .page-btn{min-width:42px;height:42px;padding:0 12px;border-radius:10px;
+  background:#1b1b26;border:1px solid rgba(255,255,255,.14);color:#d7d7e2;
+  font-size:15px;font-weight:600;box-shadow:none;backdrop-filter:none}
+.pagination .page-btn::after{display:none}
+.pagination .page-btn:hover:not(:disabled):not(.active){transform:none;filter:none;box-shadow:none;
+  background:#262636;border-color:rgba(255,255,255,.28);color:#fff}
+.pagination .page-btn:active:not(:disabled){transform:scale(.96)}
+.pagination .page-btn.active{background:linear-gradient(135deg,#4f46e5,#7c3aed);border-color:transparent;
+  color:#fff;box-shadow:0 6px 18px rgba(99,102,241,.45);cursor:default}
+.pagination .page-btn:disabled{opacity:.35;cursor:not-allowed}
+.pagination .page-btn:focus-visible{outline:2px solid rgba(129,140,248,.95);outline-offset:2px}
+.pagination .page-ellipsis{color:#8e8ea3;padding:0 2px;font-size:15px;user-select:none}
+@media (max-width:640px){
+  .pagination{gap:4px;margin-top:26px}
+  .pagination .page-btn{min-width:38px;height:40px;padding:0 9px;font-size:14px;border-radius:9px}
+}
