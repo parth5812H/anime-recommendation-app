@@ -858,3 +858,7 @@ button,a,label,.hide-watched{touch-action:manipulation;-webkit-tap-highlight-col
 .moods{position:relative;z-index:3}
 .moods button{position:relative;z-index:1;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .moods button svg,.moods button .cat-icon{pointer-events:none}
+
+
+/* v66: search/login are real forms; keep layout unchanged */
+.search-wrap,#authForm{margin:0}

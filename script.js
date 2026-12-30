@@ -649,8 +649,27 @@ function doSearch() {
   currentUrl = `${API}/anime?q=${encodeURIComponent(q)}&order_by=score&sort=desc&sfw=true&limit=24`;
   load(currentUrl, 1);
 }
-searchInput.addEventListener("keydown", e => { if (e.key === "Enter") doSearch(); });
+// Enter submits through the search form below.
 const searchWrap = document.getElementById("searchWrap");
+// Keep the anime search readonly until the user actually interacts with it.
+// Some browsers/password managers otherwise autofill a saved email into the
+// first visible text-like field on page load, despite autocomplete="off".
+const unlockSearchInput = () => searchInput.removeAttribute("readonly");
+["pointerdown", "touchstart", "focus"].forEach(eventName =>
+  searchInput.addEventListener(eventName, unlockSearchInput, { passive: true }));
+searchWrap.addEventListener("submit", e => { e.preventDefault(); doSearch(); });
+const clearAutofilledSearchEmail = () => {
+  if (document.activeElement !== searchInput && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(searchInput.value.trim())) {
+    searchInput.value = "";
+    searchWrap.classList.remove("has-value");
+  }
+};
+clearAutofilledSearchEmail();
+window.addEventListener("load", () => {
+  clearAutofilledSearchEmail();
+  setTimeout(clearAutofilledSearchEmail, 300);
+  setTimeout(clearAutofilledSearchEmail, 1000);
+});
 const syncSearchPlaceholder = () => searchWrap.classList.toggle("has-value", searchInput.value.length > 0);
 searchInput.addEventListener("input", syncSearchPlaceholder);
 syncSearchPlaceholder();
@@ -972,7 +991,10 @@ async function submitAuth() {
     btn.textContent = authMode === "signup" ? "Sign up" : "Login";
   }
 }
-document.getElementById("doLoginBtn").addEventListener("click", submitAuth);
+document.getElementById("authForm").addEventListener("submit", e => {
+  e.preventDefault();
+  submitAuth();
+});
 async function forgotPassword() {
   const email = document.getElementById("loginEmail").value.trim();
   if (!auth) { showAuthError("Login is not available right now. Check your internet and reload."); return; }
@@ -1002,10 +1024,7 @@ async function forgotPassword() {
   }
 }
 document.getElementById("forgotPassBtn").addEventListener("click", forgotPassword);
-["loginName", "loginEmail", "loginPass"].forEach(id =>
-  document.getElementById(id).addEventListener("keydown", e => {
-    if (e.key === "Enter") submitAuth();
-  }));
+// Enter submits through #authForm above.
 document.getElementById("loginBtn").addEventListener("click", () => {
   if (currentUser) return; // already logged in; Logout is in the drawer user bar
   setAuthMode("login");
