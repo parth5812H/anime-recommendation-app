@@ -508,3 +508,13 @@ updateWatchedBtn();
   let rz; addEventListener('resize',()=>{clearTimeout(rz); rz=setTimeout(init,180);});
   document.addEventListener('visibilitychange',()=>{ if(document.hidden) cancelAnimationFrame(raf); else tick(); });
 })();
+
+
+/* v38: respect reduced motion for dancing girl video */
+(function(){
+  var v=document.getElementById('dancingGirl'); if(!v) return;
+  var mq=window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)');
+  function apply(){ if(mq && mq.matches){ v.removeAttribute('autoplay'); v.pause(); } }
+  apply();
+  if(mq && mq.addEventListener) mq.addEventListener('change', apply);
+})();
