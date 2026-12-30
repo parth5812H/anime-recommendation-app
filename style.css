@@ -738,3 +738,29 @@ footer{line-height:1.6;padding-inline:8px}
   .topbar{grid-template-columns:auto minmax(0,1fr)}
   .progress-stats{display:none}
 }
+
+/* ===== v60: sliding header progress counts ===== */
+.progress-stat strong{position:relative;display:inline-block;overflow:hidden;height:1.18em;
+  line-height:1.18em;vertical-align:middle;font-variant-numeric:tabular-nums;text-align:center}
+.progress-stat .count-roll{display:flex;flex-direction:column;will-change:transform;
+  transition:transform .42s cubic-bezier(.22,.9,.28,1)}
+.progress-stat .count-value{display:block;height:1.18em;line-height:1.18em}
+@keyframes progressStatPulse{
+  0%{background:rgba(244,114,182,.30);border-color:rgba(244,114,182,.65);
+     box-shadow:0 0 0 0 rgba(244,114,182,.35)}
+  100%{background:transparent;border-color:transparent;box-shadow:0 0 0 7px rgba(244,114,182,0)}
+}
+.progress-stat.stat-pulse{animation:progressStatPulse .55s ease-out}
+@keyframes progressPillPulse{
+  0%{border-color:rgba(244,114,182,.75);box-shadow:0 8px 24px rgba(0,0,0,.24),0 0 18px rgba(244,114,182,.35)}
+  100%{border-color:rgba(244,114,182,.28);box-shadow:0 8px 24px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.06)}
+}
+.progress-stats.pill-pulse{animation:progressPillPulse .55s ease-out}
+@media (max-width:1120px){
+  .progress-stat>span{display:none}
+  .progress-stat .count-value{display:block}
+}
+@media (prefers-reduced-motion:reduce){
+  .progress-stat .count-roll{transition:none}
+  .progress-stat.stat-pulse,.progress-stats.pill-pulse{animation:none}
+}

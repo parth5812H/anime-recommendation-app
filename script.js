@@ -70,6 +70,57 @@ function updateDrawerCount(id, n){
   el.hidden = !n;
 }
 // v59: live progress stats in the header centre
+// v60: counts slide (old up/out, new in from below on increase; reverse on decrease)
+function animateProgressCount(el, count){
+  const next = String(count);
+  const prev = el.dataset.value;
+  el.dataset.value = next;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (prev === undefined || prev === next || reduced) {
+    if (el._countTimer) { clearTimeout(el._countTimer); el._countTimer = null; }
+    el.textContent = next;
+    el.style.width = "";
+    return;
+  }
+  const increasing = count > Number(prev);
+  if (el._countTimer) clearTimeout(el._countTimer);
+  el.style.width = Math.max(prev.length, next.length) + "ch";
+  const roll = document.createElement("span");
+  roll.className = "count-roll";
+  const makeValue = text => {
+    const v = document.createElement("span");
+    v.className = "count-value";
+    v.textContent = text;
+    return v;
+  };
+  if (increasing) {
+    roll.append(makeValue(prev), makeValue(next));
+    roll.style.transform = "translateY(0)";
+  } else {
+    roll.append(makeValue(next), makeValue(prev));
+    roll.style.transform = "translateY(-1.18em)";
+  }
+  el.replaceChildren(roll);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    roll.style.transform = increasing ? "translateY(-1.18em)" : "translateY(0)";
+  }));
+  el._countTimer = setTimeout(() => {
+    el._countTimer = null;
+    if (el.dataset.value === next) { el.textContent = next; el.style.width = ""; }
+  }, 480);
+  const btn = el.closest(".progress-stat");
+  if (btn) {
+    btn.classList.remove("stat-pulse");
+    void btn.offsetWidth;
+    btn.classList.add("stat-pulse");
+    const pill = btn.closest(".progress-stats");
+    if (pill) {
+      pill.classList.remove("pill-pulse");
+      void pill.offsetWidth;
+      pill.classList.add("pill-pulse");
+    }
+  }
+}
 function updateProgressStats(){
   const values = [
     ["headerWatchedCount", watched.size, "Watched"],
@@ -79,7 +130,7 @@ function updateProgressStats(){
   values.forEach(([id, count, label]) => {
     const el = document.getElementById(id);
     if (!el) return;
-    el.textContent = String(count);
+    animateProgressCount(el, count);
     const btn = el.closest(".progress-stat");
     if (btn) {
       btn.setAttribute("aria-label", `Open ${label} list, ${count} anime`);
