@@ -1837,7 +1837,7 @@ window.__observerV69 = {applyFilters: applyObserverFilters,
   for (let y = thisYear + 1; y >= 1990; y--) {
     const o = document.createElement("option"); o.value = y; o.textContent = y; yearSel.appendChild(o);
   }
-  if (window.innerWidth > 700) bar.open = true;
+  // v74: filters stay collapsed on desktop and mobile until tapped.
   function syncDot(){
     dot.hidden = !(observerFilters.year || observerFilters.minScore ||
       observerFilters.sort !== "default");

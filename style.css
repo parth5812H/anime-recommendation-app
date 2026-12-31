@@ -902,3 +902,34 @@ button,a,label,.hide-watched{touch-action:manipulation;-webkit-tap-highlight-col
 /* v73: header logo fully visible — no circle clipping (embedded PNG was corrupt) */
 .app-logo{padding:0!important;border-radius:0;background:none;box-shadow:none;object-fit:contain;overflow:visible;filter:drop-shadow(0 0 10px rgba(244,114,182,.45))}
 .wordmark{align-items:center}
+
+/* v74: compact toolbar — filters collapsed slim pill, one row before grid */
+.compact-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;
+  gap:8px;max-width:1120px;margin:2px auto 8px;padding:0 6px}
+.compact-toolbar .filter-bar{margin:0;padding:0;border-radius:999px;max-width:100%}
+.compact-toolbar .filter-bar[open]{border-radius:18px}
+.compact-toolbar .filter-bar summary{min-height:36px;padding:7px 14px;font-size:14px;line-height:1}
+.filter-chevron{font-size:12px;opacity:.75;transition:transform .2s}
+.filter-bar[open] .filter-chevron{transform:rotate(180deg)}
+.compact-toolbar .filter-controls{padding:0 10px 10px;gap:8px;align-items:center}
+.compact-toolbar .filter-controls select{min-height:36px;padding:5px 8px;font-size:14px;border-radius:9px}
+.compact-toolbar .clear-filters{min-height:36px;padding:6px 12px;font-size:14px;border-radius:9px}
+.compact-toolbar .hide-watched{margin:0;min-height:36px;padding:5px 12px 5px 8px;font-size:13.5px;gap:8px}
+.compact-toolbar .hide-watched .toggle-track{width:42px;height:24px}
+.compact-toolbar .hide-watched .toggle-knob{width:18px;height:18px}
+.compact-toolbar .hide-watched:active .toggle-knob{width:22px}
+.compact-toolbar .hide-watched .toggle-input:checked + .toggle-track .toggle-knob{transform:translate(18px,-50%)}
+.compact-toolbar .hide-watched:active .toggle-input:checked + .toggle-track .toggle-knob{transform:translate(14px,-50%)}
+.compact-toolbar .share-bar,.compact-toolbar .foryou-bar{margin:0;gap:8px}
+.compact-toolbar .share-bar[hidden],.compact-toolbar .foryou-bar[hidden]{display:none!important}
+.compact-toolbar .share-btn{min-height:36px;padding:7px 14px;font-size:14px}
+.compact-toolbar .foryou-updated{font-size:12px}
+.compact-toolbar .status{margin:0;font-size:13.5px;line-height:1.35}
+.results{margin-top:10px}
+@media (max-width:640px){
+  .compact-toolbar{gap:6px;margin-bottom:6px}
+  .compact-toolbar .filter-controls select{flex:1 1 30%;min-width:0}
+  .compact-toolbar .clear-filters{flex:0 0 auto}
+  .compact-toolbar .status{flex:1 1 100%;text-align:center}
+  .compact-toolbar .foryou-updated{display:none}
+}
