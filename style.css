@@ -898,3 +898,7 @@ button,a,label,.hide-watched{touch-action:manipulation;-webkit-tap-highlight-col
 @media (prefers-reduced-motion:reduce){.foryou-refresh-btn.refreshing .refresh-icon{animation:none}}
 @media (max-width:640px){.filter-controls label{flex:1 1 42%}.filter-controls select{width:100%}
   .clear-filters{flex:1 1 100%}}
+
+/* v73: header logo fully visible — no circle clipping (embedded PNG was corrupt) */
+.app-logo{padding:0!important;border-radius:0;background:none;box-shadow:none;object-fit:contain;overflow:visible;filter:drop-shadow(0 0 10px rgba(244,114,182,.45))}
+.wordmark{align-items:center}
