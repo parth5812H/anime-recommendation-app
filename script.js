@@ -10,6 +10,10 @@ let currentPage = 1;
 let hasNextPage = false;
 let totalPages = 1;
 let currentItems = [];
+// v69 state (declared early: setMode runs at first load)
+let lastBrowse = {type: "mode", mode: "season", query: ""};
+const observerFilters = {year: "", minScore: 0, sort: "default"};
+let sharedListIds = [];
 
 const watched = new Set(JSON.parse(localStorage.getItem("watchedAnime") || "[]"));
 const watching = new Set(JSON.parse(localStorage.getItem("watchingAnime") || "[]"));
@@ -367,7 +371,8 @@ window.addEventListener("scroll", hideHoverStatus, {passive: true});
 
 function render() {
   const hide = hideWatchedEl.checked;
-  const items = currentItems.filter(a => !hide || !watched.has(a.mal_id));
+  let items = currentItems.filter(a => !hide || !watched.has(a.mal_id));
+  if (window.__observerV69) items = window.__observerV69.applyFilters(items);
   resultsEl.classList.add("handoff");
   resultsEl.innerHTML = items.map((a, idx) => {
     const title = a.title_english || a.title;
@@ -395,6 +400,7 @@ function render() {
       <div class="card-body">
         <div>${genres}</div>
         <h2 title="${escapeHtml(title)}">${escapeHtml(title)}</h2>
+        ${a._reason ? `<p class="reason-line">${escapeHtml(a._reason)}</p>` : ""}
         <p class="meta">⭐ ${a.score ?? "N/A"} · ${a.year ?? a.aired?.prop?.from?.year ?? "TBA"} · ${a.episodes ?? "?"} episodes</p>
         <p class="synopsis">${synopsis}</p>
         <a href="${a.url}" target="_blank" rel="noopener">View on MyAnimeList</a>
@@ -523,6 +529,7 @@ function render() {
     });
   });
   renderPagination();
+  if (window.__observerV69) window.__observerV69.updateShareBar();
 }
 
 // v65: only the latest browse request may render. Rapid category taps
@@ -626,12 +633,15 @@ window.addEventListener("load", syncGlide);
 
 function setMode(mode, btn) {
   currentView = "browse";
+  lastBrowse = {type: "random", mode: "", query: ""};
   document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
   document.getElementById("randomBtn")?.classList.remove("active");
   if (btn) btn.classList.add("active");
   moveGlide(btn);
-  if (mode === "dub") { loadDub(); return; }
-  currentUrl = modes[mode]();
+  if (mode === "foryou") { lastBrowse = {type: "foryou", mode, query: ""}; loadForYou(); return; }
+  if (mode === "dub") { lastBrowse = {type: "dub", mode, query: ""}; loadDub(); return; }
+  lastBrowse = {type: "mode", mode, query: ""};
+  currentUrl = window.__observerV69 ? window.__observerV69.filteredUrl(modes[mode]()) : modes[mode]();
   load(currentUrl, 1);
 }
 
@@ -646,7 +656,9 @@ function doSearch() {
   document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
   document.getElementById("randomBtn")?.classList.remove("active");
   hideGlide();
+  lastBrowse = {type: "search", mode: "", query: q};
   currentUrl = `${API}/anime?q=${encodeURIComponent(q)}&order_by=score&sort=desc&sfw=true&limit=24`;
+  if (window.__observerV69) currentUrl = window.__observerV69.filteredUrl(currentUrl);
   load(currentUrl, 1);
 }
 // Enter submits through the search form below.
@@ -711,7 +723,9 @@ document.getElementById("randomBtn").addEventListener("click", async () => {
 
 hideWatchedEl.addEventListener("change", render);
 
-setMode("season", document.querySelector('[data-mode="season"]'));
+const __sharedParam = new URLSearchParams(location.search).get("shared");
+if (__sharedParam) { loadSharedList(__sharedParam); }
+else setMode("season", document.querySelector('[data-mode="season"]'));
 
 // Home, Watched List and real Firebase Login
 const watchedData = () => JSON.parse(localStorage.getItem("watchedAnimeData") || "{}");
@@ -1642,7 +1656,7 @@ document.addEventListener("keydown", e => {
     matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reduceMotion) return;
   const SELECTOR = ".moods button, .card-actions button, .fav-btn, " +
-    ".pagination .page-btn, .drawer-item, .login-submit, .auth-tab";
+    ".pagination .page-btn, .drawer-item, .login-submit, .auth-tab, .share-btn, .clear-filters";
   let lastVibe = 0;
   document.addEventListener("pointerdown", e => {
     if (e.pointerType !== "touch") return;
@@ -1655,3 +1669,301 @@ document.addEventListener("keydown", e => {
     navigator.vibrate(btn.classList.contains("fav-btn") ? [15, 40, 15] : 10);
   }, { passive: true });
 })();
+
+/* ===== v69: For You recommendations, filter/sort, PWA, share list ===== */
+function animeYear(a){ return Number(a?.year ?? a?.aired?.prop?.from?.year) || 0; }
+function applyObserverFilters(items){
+  // Personal lists keep their own order; filters apply to browsing views.
+  if (!["browse", "foryou"].includes(currentView)) return items;
+  let out = items.filter(a => {
+    if (observerFilters.year && animeYear(a) !== Number(observerFilters.year)) return false;
+    if (observerFilters.minScore && !(Number(a.score) >= observerFilters.minScore)) return false;
+    return true;
+  });
+  const by = {
+    rating: (x, y) => (Number(y.score) || 0) - (Number(x.score) || 0),
+    year: (x, y) => animeYear(y) - animeYear(x),
+    popularity: (x, y) => (Number(x.popularity) || 1e9) - (Number(y.popularity) || 1e9),
+    title: (x, y) => String(x.title_english || x.title || "")
+      .localeCompare(String(y.title_english || y.title || ""))
+  }[observerFilters.sort];
+  if (by) out = [...out].sort(by);
+  return out;
+}
+function observerFilteredUrl(url){
+  // Only /anime search-style endpoints accept these params; seasons/top
+  // fall back to client-side filtering in render().
+  if (!url.includes("/anime?")) return url;
+  const u = new URL(url);
+  if (observerFilters.year) {
+    u.searchParams.set("start_date", `${observerFilters.year}-01-01`);
+    u.searchParams.set("end_date", `${observerFilters.year}-12-31`);
+  }
+  if (observerFilters.minScore) u.searchParams.set("min_score", String(observerFilters.minScore));
+  const sortMap = {rating: ["score", "desc"], year: ["start_date", "desc"],
+    popularity: ["popularity", "asc"], title: ["title", "asc"]};
+  const mapped = sortMap[observerFilters.sort];
+  if (mapped) { u.searchParams.set("order_by", mapped[0]); u.searchParams.set("sort", mapped[1]); }
+  return u.toString();
+}
+function updateShareBar(){
+  const bar = document.getElementById("shareBar");
+  if (!bar) return;
+  const showShare = currentView === "watched" && watched.size > 0;
+  const showAdd = currentView === "shared" && sharedListIds.length > 0;
+  bar.hidden = !(showShare || showAdd);
+  document.getElementById("shareBarBtn").hidden = !showShare;
+  document.getElementById("addSharedBtn").hidden = !showAdd;
+}
+window.__observerV69 = {applyFilters: applyObserverFilters,
+  filteredUrl: observerFilteredUrl, updateShareBar};
+
+// --- Filter bar wiring ---
+(function filterBar(){
+  const yearSel = document.getElementById("filterYear");
+  const scoreSel = document.getElementById("filterScore");
+  const sortSel = document.getElementById("filterSort");
+  const dot = document.getElementById("filterDot");
+  const bar = document.getElementById("filterBar");
+  if (!yearSel) return;
+  const thisYear = new Date().getFullYear();
+  for (let y = thisYear + 1; y >= 1990; y--) {
+    const o = document.createElement("option"); o.value = y; o.textContent = y; yearSel.appendChild(o);
+  }
+  if (window.innerWidth > 700) bar.open = true;
+  function syncDot(){
+    dot.hidden = !(observerFilters.year || observerFilters.minScore ||
+      observerFilters.sort !== "default");
+  }
+  function onChange(){
+    observerFilters.year = yearSel.value;
+    observerFilters.minScore = Number(scoreSel.value) || 0;
+    observerFilters.sort = sortSel.value;
+    syncDot();
+    // Reload through the API where the endpoint supports the params,
+    // otherwise just re-render the current page client-side.
+    if (lastBrowse.type === "mode" && modes[lastBrowse.mode] &&
+        modes[lastBrowse.mode]().includes("/anime?")) {
+      currentUrl = observerFilteredUrl(modes[lastBrowse.mode]());
+      load(currentUrl, 1);
+    } else if (lastBrowse.type === "search" && lastBrowse.query) {
+      currentUrl = observerFilteredUrl(
+        `${API}/anime?q=${encodeURIComponent(lastBrowse.query)}&order_by=score&sort=desc&sfw=true&limit=24`);
+      load(currentUrl, 1);
+    } else render();
+  }
+  [yearSel, scoreSel, sortSel].forEach(el => el.addEventListener("change", onChange));
+  document.getElementById("clearFiltersBtn").addEventListener("click", () => {
+    yearSel.value = ""; scoreSel.value = "0"; sortSel.value = "default"; onChange();
+  });
+})();
+
+// --- For You recommendations ---
+async function fetchAnimeDetails(ids){
+  const out = [];
+  for (let i = 0; i < ids.length; i += 8) {
+    const batch = ids.slice(i, i + 8);
+    const items = await Promise.all(batch.map(async id => {
+      try {
+        const res = await fetch(`${API}/anime/${id}`);
+        if (!res.ok) return null;
+        return (await res.json()).data;
+      } catch { return null; }
+    }));
+    out.push(...items.filter(Boolean));
+  }
+  return out;
+}
+async function loadForYou(){
+  const reqId = ++browseRequestId;
+  currentView = "foryou";
+  statusEl.textContent = "";
+  if (paginationEl) paginationEl.hidden = true;
+  const favItems = personalListItems(favourites, favouriteData());
+  const watchedItems = personalListItems(watched, watchedData());
+  const seeds = [];
+  const seenSeed = new Set();
+  [...favItems.map(a => ({a, w: 2})), ...watchedItems.map(a => ({a, w: 1}))]
+    .forEach(({a, w}) => {
+      const id = Number(a.mal_id);
+      if (id && !seenSeed.has(id) && seeds.length < 8) {
+        seenSeed.add(id);
+        seeds.push({id, title: a.title_english || a.title || "an anime you liked", w});
+      }
+    });
+  if (!seeds.length) {
+    currentItems = []; totalPages = 1;
+    statusEl.textContent = "For You needs a little taste first — mark some anime as Watched or tap the heart on favourites, then come back.";
+    resultsEl.innerHTML = "<p>Your recommendations will appear here once you have watched or favourited a few anime.</p>";
+    updateShareBar();
+    return;
+  }
+  showSkeletons(8);
+  const seedKey = seeds.map(s => s.id).sort((x, y) => x - y).join(",");
+  try {
+    const cached = JSON.parse(localStorage.getItem("observerForYouCache") || "null");
+    if (cached && cached.seedKey === seedKey &&
+        Date.now() - cached.ts < 24 * 60 * 60 * 1000 && Array.isArray(cached.items)) {
+      if (reqId !== browseRequestId) return;
+      currentItems = cached.items.filter(a =>
+        !watched.has(a.mal_id) && !watching.has(a.mal_id) && !favourites.has(a.mal_id));
+      totalPages = 1;
+      statusEl.textContent = `For You — picked from your ${seeds.length} favourites & watched anime`;
+      render();
+      return;
+    }
+  } catch { /* cache is optional */ }
+  try {
+    const scored = new Map();
+    await Promise.all(seeds.map(async seed => {
+      try {
+        const res = await fetch(`${API}/anime/${seed.id}/recommendations`);
+        if (!res.ok) return;
+        const json = await res.json();
+        (json.data || []).slice(0, 40).forEach(rec => {
+          const id = Number(rec.entry?.mal_id);
+          if (!id || watched.has(id) || watching.has(id) || favourites.has(id)) return;
+          const prev = scored.get(id) || {id, score: 0, reason: seed.title, best: 0};
+          const add = (Number(rec.votes) || 1) * seed.w;
+          prev.score += add;
+          if (add > prev.best) { prev.best = add; prev.reason = seed.title; }
+          scored.set(id, prev);
+        });
+      } catch { /* one seed failing must not kill the page */ }
+    }));
+    if (reqId !== browseRequestId) return;
+    const top = [...scored.values()].sort((x, y) => y.score - x.score).slice(0, 24);
+    const details = await fetchAnimeDetails(top.map(t => t.id));
+    if (reqId !== browseRequestId) return;
+    const reasonById = new Map(top.map(t => [t.id, t.reason]));
+    const orderById = new Map(top.map((t, i) => [t.id, i]));
+    currentItems = details
+      .map(a => ({...a, _reason: `Because you liked ${reasonById.get(a.mal_id) || "your favourites"}`}))
+      .sort((x, y) => (orderById.get(x.mal_id) ?? 99) - (orderById.get(y.mal_id) ?? 99));
+    totalPages = 1;
+    statusEl.textContent = currentItems.length
+      ? `For You — picked from your ${seeds.length} favourites & watched anime`
+      : "No fresh recommendations right now. Favourite a few more anime and try again.";
+    try {
+      localStorage.setItem("observerForYouCache",
+        JSON.stringify({ts: Date.now(), seedKey, items: currentItems}));
+    } catch { /* storage full: skip cache */ }
+    render();
+  } catch (err) {
+    if (reqId !== browseRequestId) return;
+    resultsEl.innerHTML = "";
+    statusEl.textContent = "Could not load recommendations right now. Please try again.";
+    console.error(err);
+  }
+}
+
+// --- Share list ---
+function encodeSharedIds(ids){ return ids.map(id => Number(id).toString(36)).join("."); }
+function decodeSharedIds(text){
+  return String(text || "").split(".").map(p => parseInt(p, 36))
+    .filter(n => Number.isFinite(n) && n > 0);
+}
+async function copyText(text){
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch {
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch { ok = false; }
+    ta.remove();
+    return ok;
+  }
+}
+async function shareMyList(){
+  if (!watched.size) { showToast("Your Watched list is empty — mark some anime first."); return; }
+  let ids = [...watched];
+  let url = `${location.origin}${location.pathname}?shared=${encodeSharedIds(ids)}`;
+  let note = "";
+  if (url.length > 1800) {
+    // Very long lists make fragile URLs: share favourites first, then fill.
+    const favFirst = [...favourites].filter(id => watched.has(id));
+    const rest = ids.filter(id => !favourites.has(id));
+    ids = [];
+    for (const id of [...favFirst, ...rest]) {
+      const trial = `${location.origin}${location.pathname}?shared=${encodeSharedIds([...ids, id])}`;
+      if (trial.length > 1800) break;
+      ids.push(id);
+    }
+    url = `${location.origin}${location.pathname}?shared=${encodeSharedIds(ids)}`;
+    note = ` (first ${ids.length} of ${watched.size} — list too long for one link)`;
+  }
+  if (navigator.share) {
+    try { await navigator.share({title: "My Observer anime list", url}); return; }
+    catch { /* user cancelled or share failed: fall through to copy */ }
+  }
+  const ok = await copyText(url);
+  showToast(ok ? `Share link copied — ${ids.length} anime${note}`
+               : "Could not copy automatically. Long-press the address bar to copy the link.");
+}
+async function loadSharedList(param){
+  const reqId = ++browseRequestId;
+  currentView = "shared";
+  lastBrowse = {type: "shared", mode: "", query: ""};
+  sharedListIds = decodeSharedIds(param).slice(0, 300);
+  document.querySelectorAll("button[data-mode]").forEach(b => b.classList.remove("active"));
+  hideGlide();
+  if (!sharedListIds.length) {
+    statusEl.textContent = "That share link looks empty or broken.";
+    resultsEl.innerHTML = "";
+    return;
+  }
+  statusEl.textContent = "";
+  showSkeletons(8);
+  const details = await fetchAnimeDetails(sharedListIds);
+  if (reqId !== browseRequestId) return;
+  const order = new Map(sharedListIds.map((id, i) => [id, i]));
+  currentItems = details.sort((x, y) => (order.get(x.mal_id) ?? 99) - (order.get(y.mal_id) ?? 99));
+  totalPages = 1;
+  statusEl.textContent = `Shared list — ${currentItems.length} anime. Like it? Add them all to your Watched list below.`;
+  render();
+}
+document.getElementById("shareListBtn")?.addEventListener("click", shareMyList);
+document.getElementById("shareBarBtn")?.addEventListener("click", shareMyList);
+document.getElementById("addSharedBtn")?.addEventListener("click", () => {
+  let added = 0;
+  currentItems.forEach(a => {
+    const id = Number(a.mal_id);
+    if (!id || watched.has(id)) return;
+    watched.add(id);
+    saveWatchedData(a);
+    if (watching.has(id)) removeWatchingEntry(id);
+    added++;
+  });
+  saveWatched(); saveWatching();
+  updateWatchedBtn(); updateWatchingBtn();
+  showToast(added ? `Added ${added} anime to your Watched list` : "All of these are already in your Watched list");
+  render();
+});
+
+// --- PWA: service worker + install prompt ---
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch(err =>
+      console.warn("Observer service worker not registered:", err));
+  });
+}
+let deferredInstallPrompt = null;
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  const btn = document.getElementById("installBtn");
+  if (btn) btn.hidden = false;
+});
+document.getElementById("installBtn")?.addEventListener("click", async () => {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  try { await deferredInstallPrompt.userChoice; } catch { /* dismissed */ }
+  deferredInstallPrompt = null;
+  document.getElementById("installBtn").hidden = true;
+});
+window.addEventListener("appinstalled", () => {
+  const btn = document.getElementById("installBtn");
+  if (btn) btn.hidden = true;
+  showToast("Observer installed — find it on your home screen");
+});
