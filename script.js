@@ -55,8 +55,13 @@ function reconcileListMembership(set, idsKey, dataKey){
 }
 // Remove one anime from a list completely: id set, data map and localStorage.
 // Callers schedule the cloud save (full overwrite, see saveToCloud).
+// v71: any Watched/Favourites change makes For You recommendations stale.
+function invalidateForYouCache(){
+  try { localStorage.removeItem("observerForYouCache"); } catch { /* optional */ }
+}
 function deleteListEntry(set, idsKey, dataKey, id){
   const n = Number(id);
+  if (idsKey === "watchedAnime" || idsKey === "favouriteAnime") invalidateForYouCache();
   set.delete(n);
   const data = readStoredMap(dataKey);
   delete data[n];
@@ -117,10 +122,12 @@ const modes = {
 };
 
 function saveWatched() {
+  invalidateForYouCache();
   localStorage.setItem("watchedAnime", JSON.stringify([...watched]));
   scheduleCloudSave();
 }
 function saveFavourites() {
+  invalidateForYouCache();
   localStorage.setItem("favouriteAnime", JSON.stringify([...favourites]));
   scheduleCloudSave();
 }
@@ -540,6 +547,7 @@ async function load(url, page = 1) {
   const reqId = ++browseRequestId;
   statusEl.textContent = "";
   if (paginationEl) paginationEl.hidden = true;
+  setForYouRefreshing(true);
   showSkeletons(8);
   try {
     const joiner = url.includes("?") ? "&" : "?";
@@ -877,6 +885,7 @@ async function mergeFromCloud(user) {
     reconcileListMembership(watching, "watchingAnime", "watchingAnimeData");
     reconcileListMembership(favourites, "favouriteAnime", "favouriteAnimeData");
     enforceWatchingWatchedExclusivity();
+    invalidateForYouCache();
     updateWatchedBtn(); updateWatchingBtn(); updateFavBtn();
     if (currentView === "watched") {
       currentItems = personalListItems(watched, watchedData());
@@ -1714,6 +1723,8 @@ function updateShareBar(){
   bar.hidden = !(showShare || showAdd);
   document.getElementById("shareBarBtn").hidden = !showShare;
   document.getElementById("addSharedBtn").hidden = !showAdd;
+  const fyBar = document.getElementById("forYouBar");
+  if (fyBar) fyBar.hidden = currentView !== "foryou";
 }
 window.__observerV69 = {applyFilters: applyObserverFilters,
   filteredUrl: observerFilteredUrl, updateShareBar};
@@ -1774,7 +1785,23 @@ async function fetchAnimeDetails(ids){
   }
   return out;
 }
-async function loadForYou(){
+function setForYouUpdated(ts){
+  const el = document.getElementById("forYouUpdated");
+  if (!el) return;
+  if (!ts) { el.textContent = ""; return; }
+  const when = new Date(ts).toLocaleString("en-IN",
+    {day: "numeric", month: "short", hour: "numeric", minute: "2-digit"});
+  el.textContent = `Updated ${when}`;
+}
+function setForYouRefreshing(on){
+  const btn = document.getElementById("forYouRefreshBtn");
+  if (!btn) return;
+  btn.disabled = !!on;
+  btn.classList.toggle("refreshing", !!on);
+  btn.lastChild.textContent = on ? " Refreshing\u2026" : " Refresh";
+}
+async function loadForYou(forceRefresh = false){
+  if (forceRefresh) invalidateForYouCache();
   const reqId = ++browseRequestId;
   currentView = "foryou";
   statusEl.textContent = "";
@@ -1792,6 +1819,7 @@ async function loadForYou(){
       }
     });
   if (!seeds.length) {
+    setForYouUpdated(null);
     currentItems = []; totalPages = 1;
     statusEl.textContent = "For You needs a little taste first — mark some anime as Watched or tap the heart on favourites, then come back.";
     resultsEl.innerHTML = "<p>Your recommendations will appear here once you have watched or favourited a few anime.</p>";
@@ -1809,6 +1837,8 @@ async function loadForYou(){
         !watched.has(a.mal_id) && !watching.has(a.mal_id) && !favourites.has(a.mal_id));
       totalPages = 1;
       statusEl.textContent = `For You — picked from your ${seeds.length} favourites & watched anime`;
+      setForYouUpdated(cached.ts);
+      setForYouRefreshing(false);
       render();
       return;
     }
@@ -1831,10 +1861,10 @@ async function loadForYou(){
         });
       } catch { /* one seed failing must not kill the page */ }
     }));
-    if (reqId !== browseRequestId) return;
+    if (reqId !== browseRequestId) { if (currentView === "foryou") setForYouRefreshing(false); return; }
     const top = [...scored.values()].sort((x, y) => y.score - x.score).slice(0, 24);
     const details = await fetchAnimeDetails(top.map(t => t.id));
-    if (reqId !== browseRequestId) return;
+    if (reqId !== browseRequestId) { if (currentView === "foryou") setForYouRefreshing(false); return; }
     const reasonById = new Map(top.map(t => [t.id, t.reason]));
     const orderById = new Map(top.map((t, i) => [t.id, i]));
     currentItems = details
@@ -1844,18 +1874,24 @@ async function loadForYou(){
     statusEl.textContent = currentItems.length
       ? `For You — picked from your ${seeds.length} favourites & watched anime`
       : "No fresh recommendations right now. Favourite a few more anime and try again.";
+    const freshTs = Date.now();
     try {
       localStorage.setItem("observerForYouCache",
-        JSON.stringify({ts: Date.now(), seedKey, items: currentItems}));
+        JSON.stringify({ts: freshTs, seedKey, items: currentItems}));
     } catch { /* storage full: skip cache */ }
+    setForYouUpdated(freshTs);
+    setForYouRefreshing(false);
     render();
   } catch (err) {
     if (reqId !== browseRequestId) return;
     resultsEl.innerHTML = "";
+    setForYouRefreshing(false);
     statusEl.textContent = "Could not load recommendations right now. Please try again.";
     console.error(err);
   }
 }
+
+document.getElementById("forYouRefreshBtn")?.addEventListener("click", () => loadForYou(true));
 
 // --- Share list ---
 function encodeSharedIds(ids){ return ids.map(id => Number(id).toString(36)).join("."); }

@@ -882,5 +882,13 @@ button,a,label,.hide-watched{touch-action:manipulation;-webkit-tap-highlight-col
 .share-btn{min-height:44px;border-radius:999px;border:1px solid rgba(244,114,182,.55);
   background:rgba(236,72,153,.14);color:#fff;padding:10px 20px;font-weight:700;cursor:pointer}
 .share-btn.primary{background:#ec4899;border-color:#ec4899}
+.foryou-bar{display:flex;gap:12px;justify-content:center;align-items:center;flex-wrap:wrap;margin:6px 0 4px}
+.foryou-updated{color:var(--muted);font-size:13px}
+.foryou-refresh-btn{display:inline-flex;gap:7px;align-items:center}
+.foryou-refresh-btn:disabled{opacity:.6;cursor:wait}
+.foryou-refresh-btn .refresh-icon{display:inline-block;font-size:17px;line-height:1}
+.foryou-refresh-btn.refreshing .refresh-icon{animation:foryou-spin .8s linear infinite}
+@keyframes foryou-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.foryou-refresh-btn.refreshing .refresh-icon{animation:none}}
 @media (max-width:640px){.filter-controls label{flex:1 1 42%}.filter-controls select{width:100%}
   .clear-filters{flex:1 1 100%}}
