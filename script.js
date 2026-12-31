@@ -793,6 +793,71 @@ const firebaseConfig = {
 };
 localStorage.removeItem("observerUser"); // old demo-login cleanup
 let auth = null, db = null, currentUser = null, pendingName = "";
+// v72: logout-from-all-devices via Firestore sessionVersion. Firebase
+// client SDK cannot revoke refresh tokens, so each device remembers the
+// sessionVersion it logged in with; bumping it in Firestore makes every
+// other device sign itself out when its snapshot listener sees a mismatch.
+let localSessionVersion = null, sessionUnsub = null;
+const sessionKey = uid => `observerSessionVersion:${uid}`;
+function storedSessionVersion(uid){
+  const raw = localStorage.getItem(sessionKey(uid));
+  return raw === null ? null : (Number(raw) || 0);
+}
+function rememberSessionVersion(uid, v){
+  localSessionVersion = v;
+  try { localStorage.setItem(sessionKey(uid), String(v)); } catch { /* optional */ }
+}
+// Pure decision used on login/merge: adopt cloud version on a fresh
+// sign-in or first run on this device; sign out if a restored session's
+// remembered version no longer matches (logged out from elsewhere).
+function sessionDecision(stored, cloudVersion, freshLogin){
+  if (freshLogin || stored === null) return "adopt";
+  return stored === cloudVersion ? "adopt" : "signout";
+}
+function stopSessionWatch(){
+  if (sessionUnsub) { try { sessionUnsub(); } catch { /* already gone */ } sessionUnsub = null; }
+}
+function startSessionWatch(user){
+  stopSessionWatch();
+  if (!db || !user) return;
+  sessionUnsub = db.collection("users").doc(user.uid).onSnapshot(snap => {
+    if (!currentUser || currentUser.uid !== user.uid) return;
+    if (localSessionVersion === null) return; // mergeFromCloud sets it first
+    const cloudVersion = Number(snap.data()?.sessionVersion) || 0;
+    if (cloudVersion !== localSessionVersion) {
+      stopSessionWatch();
+      localSessionVersion = null;
+      showToast("Logged out from another device");
+      statusEl.textContent = "You were logged out from another device. Login again to sync.";
+      if (auth) auth.signOut().catch(err => console.error(err));
+    }
+  }, err => console.error("Session watch failed", err));
+}
+async function logoutAllDevices(btn){
+  if (!currentUser || !db || !auth) return;
+  if (!confirm("Logout from all devices? Every phone and computer signed in to Observer will be logged out, including this one.")) return;
+  const user = currentUser;
+  if (btn) btn.disabled = true;
+  try {
+    const ref = db.collection("users").doc(user.uid);
+    const snap = await ref.get();
+    const cloudVersion = Number(snap.data()?.sessionVersion) || 0;
+    const nextVersion = cloudVersion + 1;
+    // Adopt the new version locally first so our own snapshot listener
+    // does not treat this as a remote logout; other devices mismatch.
+    rememberSessionVersion(user.uid, nextVersion);
+    await ref.set({sessionVersion: nextVersion}, {merge: true});
+    stopSessionWatch();
+    localSessionVersion = null;
+    showToast("Logged out from all devices");
+    await auth.signOut();
+    statusEl.textContent = "Logged out from all devices. Login again on the devices you use.";
+  } catch (err) {
+    console.error("Logout all devices failed", err);
+    showToast("Could not logout from all devices. Check internet and try again.");
+    if (btn) btn.disabled = false;
+  }
+}
 try {
   if (window.firebase) {
     firebase.initializeApp(firebaseConfig);
@@ -832,6 +897,17 @@ function scheduleCloudSave() {
 async function saveToCloud() {
   if (!currentUser || !db) return;
   try {
+    // A device logged out from elsewhere must not overwrite the doc
+    // (it would revert sessionVersion and undo the remote logout).
+    const existing = await db.collection("users").doc(currentUser.uid).get();
+    const cloudVersion = Number(existing.data()?.sessionVersion) || 0;
+    if (localSessionVersion !== null && cloudVersion !== localSessionVersion) {
+      stopSessionWatch();
+      localSessionVersion = null;
+      showToast("Logged out from another device");
+      if (auth) await auth.signOut();
+      return;
+    }
     // Full overwrite, NOT {merge: true}: Firestore merge deep-merges maps,
     // so a data-map key deleted locally (removed anime) would survive in
     // the cloud doc and mergeFromCloud + reconcile would resurrect it on
@@ -846,6 +922,7 @@ async function saveToCloud() {
       watchingAnimeData: pruneDataMap(watchingData()),
       favouriteAnime: [...favourites],
       favouriteAnimeData: pruneDataMap(favouriteData()),
+      sessionVersion: localSessionVersion ?? storedSessionVersion(currentUser.uid) ?? 0,
       updatedAt: firebase.firestore.FieldValue.serverTimestamp()
     });
   } catch (err) { console.error("Cloud save failed", err); }
@@ -857,6 +934,20 @@ async function mergeFromCloud(user) {
   try {
     const snap = await db.collection("users").doc(user.uid).get();
     const cloud = snap.exists ? (snap.data() || {}) : {};
+    // Session-version gate (v72). Existing users have no sessionVersion
+    // yet: treat as 0 and adopt it; saveToCloud below writes it back.
+    const cloudVersion = Number(cloud.sessionVersion) || 0;
+    const freshLogin = sessionStorage.getItem("observerFreshLogin") === (user.email || "");
+    sessionStorage.removeItem("observerFreshLogin");
+    if (sessionDecision(storedSessionVersion(user.uid), cloudVersion, freshLogin) === "signout") {
+      stopSessionWatch();
+      localSessionVersion = null;
+      showToast("Logged out from another device");
+      statusEl.textContent = "You were logged out from another device. Login again to sync.";
+      if (auth) await auth.signOut();
+      return;
+    }
+    rememberSessionVersion(user.uid, cloudVersion);
     if (!user.displayName && cloud.name) pendingName = cloud.name;
     (cloud.watchedAnime || []).forEach(id => watched.add(Number(id)));
     (cloud.watchingAnime || []).forEach(id => watching.add(Number(id)));
@@ -919,11 +1010,13 @@ function refreshUser() {
     userBar.hidden = false;
     userBar.innerHTML = `<span class="user-info"><strong>${escapeHtml(name)}</strong>` +
       `<span class="user-email">${escapeHtml(currentUser.email || "")}</span></span>` +
-      `<button id="logoutBtn" class="logout-btn">Logout</button>`;
+      `<button id="logoutBtn" class="logout-btn">Logout</button>` +
+      `<button id="logoutAllBtn" class="logout-all-btn">Logout from all devices</button>`;
     document.getElementById("logoutBtn").addEventListener("click", async () => {
       try { await auth.signOut(); } catch (err) { console.error(err); }
       statusEl.textContent = "Logged out. Your lists stay saved in this browser.";
     });
+    document.getElementById("logoutAllBtn").addEventListener("click", e => logoutAllDevices(e.currentTarget));
   } else {
     label.textContent = "Login";
     userBar.hidden = true;
@@ -991,6 +1084,9 @@ async function submitAuth() {
   authErrorEl.hidden = true;
   authSuccessEl.hidden = true;
   try {
+    // Mark explicit sign-in so the session gate adopts the current
+    // cloud sessionVersion instead of treating it as a remote logout.
+    try { sessionStorage.setItem("observerFreshLogin", email); } catch { /* optional */ }
     if (authMode === "signup") {
       pendingName = name;
       const cred = await auth.createUserWithEmailAndPassword(email, pass);
@@ -1060,9 +1156,9 @@ loginModal.addEventListener("click", e => { if (e.target === loginModal) loginMo
 if (auth) {
   auth.onAuthStateChanged(user => {
     currentUser = user;
-    if (!user) pendingName = "";
+    if (!user) { pendingName = ""; localSessionVersion = null; stopSessionWatch(); }
     refreshUser();
-    if (user) mergeFromCloud(user);
+    if (user) { startSessionWatch(user); mergeFromCloud(user); }
   });
 }
 refreshUser();
@@ -1665,7 +1761,7 @@ document.addEventListener("keydown", e => {
     matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reduceMotion) return;
   const SELECTOR = ".moods button, .card-actions button, .fav-btn, " +
-    ".pagination .page-btn, .drawer-item, .login-submit, .auth-tab, .share-btn, .clear-filters";
+    ".pagination .page-btn, .drawer-item, .login-submit, .auth-tab, .share-btn, .clear-filters, .logout-btn, .logout-all-btn";
   let lastVibe = 0;
   document.addEventListener("pointerdown", e => {
     if (e.pointerType !== "touch") return;
