@@ -1631,37 +1631,27 @@ document.addEventListener("keydown", e => {
 
 
 
-/* ===== v67: tactile button feel — tap-point ripple + tiny haptic =====
-   Delegated pointerdown so dynamically rendered card/pagination buttons
-   get it too. Never preventDefault: v65 mobile tap fix stays intact. */
-(function tactileButtons(){
+
+/* ===== v68: vibration feel on button taps =====
+   Tiny haptic tick so buttons feel physical on the phone. Delegated
+   pointerdown covers dynamically rendered card/pagination buttons.
+   Never preventDefault: v65 mobile tap fix stays intact. */
+(function vibrationFeel(){
+  if (!navigator.vibrate) return; // unsupported browser: do nothing
   const reduceMotion = window.matchMedia &&
     matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduceMotion) return;
   const SELECTOR = ".moods button, .card-actions button, .fav-btn, " +
-    ".pagination .page-btn, .drawer-item, .login-submit, .hamburger, " +
-    ".progress-stat, .ep-btn, .auth-tab, .load-more";
+    ".pagination .page-btn, .drawer-item, .login-submit, .auth-tab";
   let lastVibe = 0;
   document.addEventListener("pointerdown", e => {
+    if (e.pointerType !== "touch") return;
     const btn = e.target.closest(SELECTOR);
     if (!btn || btn.disabled) return;
-    if (!reduceMotion) {
-      const rect = btn.getBoundingClientRect();
-      const size = Math.max(rect.width, rect.height) * 2.2;
-      const ripple = document.createElement("span");
-      ripple.className = "btn-ripple";
-      ripple.style.width = ripple.style.height = size + "px";
-      ripple.style.left = (e.clientX - rect.left) + "px";
-      ripple.style.top = (e.clientY - rect.top) + "px";
-      btn.appendChild(ripple);
-      setTimeout(() => ripple.remove(), 600);
-    }
-    // One tiny tick per tap, key actions only, no spam on rapid taps.
     const now = Date.now();
-    if (!reduceMotion && navigator.vibrate && e.pointerType === "touch" &&
-        now - lastVibe > 120 &&
-        btn.matches(".moods button, .card-actions button, .fav-btn, .login-submit")) {
-      navigator.vibrate(8);
-      lastVibe = now;
-    }
+    if (now - lastVibe < 90) return; // no buzz spam on rapid taps
+    lastVibe = now;
+    // Favourite gets a slightly stronger double tick; rest a single 10ms.
+    navigator.vibrate(btn.classList.contains("fav-btn") ? [15, 40, 15] : 10);
   }, { passive: true });
 })();
