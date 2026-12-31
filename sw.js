@@ -1,13 +1,13 @@
-/* Observer service worker v74 — app-shell cache for offline open.
+/* Observer service worker v75 — app-shell cache for offline open.
    Network-first for pages so new versions are never stuck behind cache;
    cache-first for versioned static files; API calls always live. */
-const CACHE = "observer-v74";
+const CACHE = "observer-v75";
 const SHELL = [
   "./",
   "index.html",
-  "style.css?v=73",
-  "script.js?v=73",
-  "manifest.json?v=73",
+  "style.css?v=75",
+  "script.js?v=75",
+  "manifest.json?v=75",
   "icon.svg",
   "icon-192.svg",
   "icon-512.svg",

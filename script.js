@@ -879,6 +879,9 @@ function pruneAnime(a) {
     genres: (a.genres || []).map(g => ({name: g.name})),
     themes: (a.themes || []).map(g => ({name: g.name})),
     aired: {prop: {from: {year: a.aired?.prop?.from?.year ?? null}}},
+    ...(Number(a.anilist_id) > 0 ? {anilist_id: Number(a.anilist_id)} : {}),
+    ...(a.format ? {format: a.format} : {}),
+    ...(Number(a.user_score) > 0 ? {user_score: Number(a.user_score)} : {}),
     ...(Number.isFinite(Number(a.currentEpisode)) && a.currentEpisode !== undefined
       ? {currentEpisode: Math.max(0, Math.floor(Number(a.currentEpisode)) || 0)} : {})
   };
@@ -1216,8 +1219,12 @@ const importSummaryEl = document.getElementById("importSummary");
 const doImportBtn = document.getElementById("doImportBtn");
 const importTargetEl = document.getElementById("importTarget");
 const closeImportBtn = document.getElementById("closeImportBtn");
+const anilistUsernameEl = document.getElementById("anilistUsername");
+const anilistPlanningEl = document.getElementById("anilistIncludePlanning");
+const anilistImportBtn = document.getElementById("anilistImportBtn");
 let importingWatched = false;
 let cancelImportWatched = false;
+let anilistAbortController = null;
 
 function importEpisodeOf(line) {
   const m = String(line || "").match(/\b(\d+)\s*(?:ep|eps|episode|episodes)\b/i);
@@ -1592,6 +1599,347 @@ async function importAnimeList() {
     showImportSummary(added, already, notFound, cancelImportWatched, movedToWatched);
   }
 }
+
+// ===== AniList import (v75) =====
+// One public GraphQL request. AniList ids are translated to Observer's MAL
+// ids through media.idMal; entries without one cannot be represented safely.
+const ANILIST_QUERY = `
+query ($userName: String!) {
+  MediaListCollection(userName: $userName, type: ANIME) {
+    lists {
+      name
+      status
+      isCustomList
+      entries {
+        status
+        progress
+        score(format: POINT_10_DECIMAL)
+        media {
+          id
+          idMal
+          title { romaji english native }
+          coverImage { large extraLarge }
+          episodes
+          averageScore
+          format
+          seasonYear
+          genres
+          description(asHtml: false)
+          siteUrl
+        }
+      }
+    }
+  }
+  User(name: $userName) {
+    id
+    name
+    favourites {
+      anime {
+        nodes {
+          id
+          idMal
+          title { romaji english native }
+          coverImage { large extraLarge }
+          episodes
+          averageScore
+          format
+          seasonYear
+          genres
+          description(asHtml: false)
+          siteUrl
+        }
+      }
+    }
+  }
+}`;
+
+function cleanAniListUsername(value) {
+  let name = String(value || "").trim();
+  const urlMatch = name.match(/anilist\.co\/user\/([^/?#\s]+)/i);
+  if (urlMatch) name = decodeURIComponent(urlMatch[1]);
+  return name.replace(/^@/, "").trim();
+}
+function cleanAniListDescription(text) {
+  const el = document.createElement("textarea");
+  el.innerHTML = String(text || "").replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, " ");
+  return el.value.replace(/\s+/g, " ").trim().slice(0, 300);
+}
+function normalizeAniListMedia(media, entry = {}) {
+  const malId = Number(media?.idMal) || 0;
+  if (!malId) return null;
+  const title = media.title || {};
+  const cover = media.coverImage || {};
+  const average = Number(media.averageScore);
+  const userScore = Number(entry.score);
+  return {
+    mal_id: malId,
+    anilist_id: Number(media.id) || null,
+    title: title.romaji || title.native || title.english || "Unknown anime",
+    title_english: title.english || "",
+    url: `https://myanimelist.net/anime/${malId}`,
+    score: Number.isFinite(average) && average > 0 ? Math.round(average) / 10 : null,
+    user_score: Number.isFinite(userScore) && userScore > 0 ? userScore : null,
+    year: Number(media.seasonYear) || null,
+    episodes: Number(media.episodes) > 0 ? Number(media.episodes) : null,
+    format: media.format || "",
+    synopsis: cleanAniListDescription(media.description),
+    images: {jpg: {
+      image_url: cover.large || cover.extraLarge || "",
+      large_image_url: cover.extraLarge || cover.large || ""
+    }},
+    genres: (media.genres || []).filter(Boolean).map(name => ({name})),
+    themes: [],
+    aired: {prop: {from: {year: Number(media.seasonYear) || null}}}
+  };
+}
+function planAniListImport(payload, includePlanning = false) {
+  const watchedById = new Map();
+  const watchingById = new Map();
+  const favouritesById = new Map();
+  const summary = {
+    totalEntries: 0, skippedPlanning: 0, skippedDropped: 0,
+    skippedOther: 0, noMalId: 0, favouriteNoMalId: 0
+  };
+  const lists = payload?.MediaListCollection?.lists || [];
+  for (const list of lists) {
+    for (const entry of list?.entries || []) {
+      summary.totalEntries++;
+      const status = entry?.status || list?.status || "";
+      if (status === "PLANNING" && !includePlanning) { summary.skippedPlanning++; continue; }
+      if (status === "DROPPED") { summary.skippedDropped++; continue; }
+      if (!["COMPLETED", "CURRENT", "REPEATING", "PAUSED", "PLANNING"].includes(status)) {
+        summary.skippedOther++; continue;
+      }
+      const anime = normalizeAniListMedia(entry.media, entry);
+      if (!anime) { summary.noMalId++; continue; }
+      const progress = status === "PLANNING" ? 0
+        : Math.max(0, Math.floor(Number(entry.progress)) || 0);
+      const finished = status === "COMPLETED" ||
+        (anime.episodes !== null && progress >= anime.episodes && progress > 0);
+      if (finished) {
+        // Watching wins if the same anime also appears as current/paused in
+        // a custom list; do not let a completed duplicate override it.
+        if (!watchingById.has(anime.mal_id)) watchedById.set(anime.mal_id, anime);
+      } else {
+        const previous = watchingById.get(anime.mal_id);
+        watchingById.set(anime.mal_id, {
+          anime,
+          progress: Math.max(previous?.progress || 0, progress)
+        });
+        watchedById.delete(anime.mal_id);
+      }
+    }
+  }
+  const favouriteNodes = payload?.User?.favourites?.anime?.nodes || [];
+  for (const media of favouriteNodes) {
+    const anime = normalizeAniListMedia(media);
+    if (!anime) { summary.favouriteNoMalId++; continue; }
+    favouritesById.set(anime.mal_id, anime);
+  }
+  return {
+    watched: [...watchedById.values()],
+    watching: [...watchingById.values()],
+    favourites: [...favouritesById.values()],
+    summary
+  };
+}
+function mergeImportedAnimeData(existing, incoming) {
+  if (!existing) return pruneAnime(incoming);
+  const merged = {...pruneAnime(incoming), ...pruneAnime(existing)};
+  // Fill gaps in older Observer data, and always take fresh AniList metadata.
+  if (!merged.title) merged.title = incoming.title;
+  if (!merged.title_english) merged.title_english = incoming.title_english;
+  if (!merged.score) merged.score = incoming.score;
+  if (!merged.year) merged.year = incoming.year;
+  if (!merged.episodes) merged.episodes = incoming.episodes;
+  if (!merged.synopsis) merged.synopsis = incoming.synopsis;
+  if (!merged.images?.jpg?.image_url) merged.images = incoming.images;
+  if (!merged.genres?.length) merged.genres = incoming.genres;
+  if (incoming.anilist_id) merged.anilist_id = incoming.anilist_id;
+  if (incoming.format) merged.format = incoming.format;
+  if (incoming.user_score) merged.user_score = incoming.user_score;
+  delete merged.currentEpisode;
+  return merged;
+}
+function refreshAfterAniListImport() {
+  updateWatchedBtn();
+  updateWatchingBtn();
+  updateFavBtn();
+  if (currentView === "watched") {
+    currentItems = personalListItems(watched, watchedData());
+    statusEl.textContent = watched.size
+      ? `✅ Your Watched List — ${watched.size} anime`
+      : "Your watched list is empty. Mark some anime as Watched first.";
+    render();
+  } else if (currentView === "watching") {
+    showWatching();
+  } else if (currentView === "favourites") {
+    showFavourites();
+  } else if (currentItems.length) {
+    render();
+  }
+}
+function applyAniListImport(plan) {
+  const counts = {
+    addedWatched: 0, addedWatching: 0, addedFavourites: 0, already: 0
+  };
+  const watchedMap = watchedData();
+  const watchingMap = watchingData();
+  const favouriteMap = favouriteData();
+
+  // Watching first: it wins over Watched (v63 mutual exclusivity).
+  for (const {anime, progress} of plan.watching) {
+    const id = anime.mal_id;
+    const wasWatching = watching.has(id);
+    const wasWatched = watched.has(id);
+    const existingProgress = Number(watchingMap[id]?.currentEpisode) || 0;
+    const total = Number(anime.episodes) > 0 ? Number(anime.episodes) : null;
+    let nextProgress = Math.max(existingProgress, progress || 0);
+    if (total !== null) nextProgress = Math.min(nextProgress, total);
+    watching.add(id);
+    watchingMap[id] = {
+      ...mergeImportedAnimeData(watchingMap[id] || watchedMap[id], anime),
+      currentEpisode: nextProgress
+    };
+    if (wasWatched) {
+      watched.delete(id);
+      delete watchedMap[id];
+    }
+    if (wasWatching) counts.already++; else counts.addedWatching++;
+  }
+
+  for (const anime of plan.watched) {
+    const id = anime.mal_id;
+    if (watching.has(id)) { counts.already++; continue; } // Watching wins
+    const wasWatched = watched.has(id);
+    watched.add(id);
+    watchedMap[id] = mergeImportedAnimeData(watchedMap[id], anime);
+    if (wasWatched) counts.already++; else counts.addedWatched++;
+  }
+
+  for (const anime of plan.favourites) {
+    const id = anime.mal_id;
+    const wasFavourite = favourites.has(id);
+    favourites.add(id);
+    favouriteMap[id] = mergeImportedAnimeData(
+      favouriteMap[id] || watchedMap[id] || watchingMap[id], anime);
+    if (wasFavourite) counts.already++; else counts.addedFavourites++;
+  }
+
+  localStorage.setItem("watchedAnimeData", JSON.stringify(watchedMap));
+  localStorage.setItem("watchingAnimeData", JSON.stringify(watchingMap));
+  localStorage.setItem("favouriteAnimeData", JSON.stringify(favouriteMap));
+  // save* persists ids locally and schedules the Firestore full-overwrite
+  // save when logged in; Watched/Favourites also invalidate For You cache.
+  saveWatched();
+  saveWatching();
+  saveFavourites();
+  refreshAfterAniListImport();
+  return counts;
+}
+function aniListErrorMessage(status, payload, username) {
+  const messages = (payload?.errors || []).map(e => String(e?.message || "")).join(" ");
+  const lower = messages.toLowerCase();
+  if (status === 429 || lower.includes("too many requests") || lower.includes("rate limit")) {
+    return "AniList is rate-limiting requests right now. Wait a minute and try again.";
+  }
+  if (lower.includes("private")) {
+    return `“${username}” has a private AniList list. Make the list public on AniList, then try again.`;
+  }
+  if (status === 404 || lower.includes("not found")) {
+    return `AniList user “${username}” was not found. Check the username and make sure the list is public.`;
+  }
+  if (status >= 500) return "AniList is having trouble right now. Try again in a little while.";
+  return messages
+    ? `AniList could not return that list: ${messages}`
+    : "AniList could not return that list. Check the username and that the list is public.";
+}
+async function importAniList() {
+  if (importingWatched) return;
+  const username = cleanAniListUsername(anilistUsernameEl?.value);
+  importSummaryEl.hidden = true;
+  importSummaryEl.innerHTML = "";
+  if (!username) {
+    importProgressEl.hidden = false;
+    importProgressEl.textContent = "Enter an AniList username first.";
+    anilistUsernameEl?.focus();
+    return;
+  }
+  importingWatched = true;
+  cancelImportWatched = false;
+  anilistAbortController = new AbortController();
+  doImportBtn.disabled = true;
+  if (anilistImportBtn) {
+    anilistImportBtn.disabled = true;
+    anilistImportBtn.textContent = "Importing from AniList...";
+  }
+  if (anilistUsernameEl) anilistUsernameEl.disabled = true;
+  if (anilistPlanningEl) anilistPlanningEl.disabled = true;
+  importTextEl.disabled = true;
+  if (importTargetEl) importTargetEl.disabled = true;
+  closeImportBtn.textContent = "Cancel import";
+  importProgressEl.hidden = false;
+  importProgressEl.textContent = `Fetching ${username}'s public AniList list...`;
+  try {
+    const response = await fetch("https://graphql.anilist.co", {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "Accept": "application/json"},
+      body: JSON.stringify({query: ANILIST_QUERY, variables: {userName: username}}),
+      signal: anilistAbortController.signal
+    });
+    let payload = null;
+    try { payload = await response.json(); } catch { /* handled below */ }
+    const data = payload?.data;
+    const hasCollection = !!data?.MediaListCollection;
+    const hasUser = !!data?.User;
+    if (!response.ok || !hasCollection || !hasUser) {
+      throw new Error(aniListErrorMessage(response.status, payload, username));
+    }
+    if (cancelImportWatched) throw new DOMException("Cancelled", "AbortError");
+    const plan = planAniListImport(data, !!anilistPlanningEl?.checked);
+    const counts = applyAniListImport(plan);
+    const s = plan.summary;
+    const noMal = s.noMalId + s.favouriteNoMalId;
+    const skipped = s.skippedPlanning + s.skippedDropped + s.skippedOther + noMal;
+    importProgressEl.textContent = `Done — imported ${data.User.name || username}'s AniList list.`;
+    importSummaryEl.hidden = false;
+    importSummaryEl.innerHTML =
+      `<p><strong>AniList import complete.</strong> ` +
+      `Added ${counts.addedWatched} Watched · ${counts.addedWatching} Watching · ` +
+      `${counts.addedFavourites} Favourites · Already there ${counts.already} · Skipped ${skipped}</p>` +
+      `<p>Skipped: Planning ${s.skippedPlanning} · Dropped ${s.skippedDropped}` +
+      (s.skippedOther ? ` · Other ${s.skippedOther}` : "") +
+      ` · No MyAnimeList ID ${noMal}</p>`;
+    showToast(`AniList imported: +${counts.addedWatched} Watched, ` +
+      `+${counts.addedWatching} Watching, +${counts.addedFavourites} Favourites`);
+  } catch (err) {
+    const cancelled = cancelImportWatched || err?.name === "AbortError";
+    const message = cancelled
+      ? "AniList import cancelled. Nothing was changed."
+      : (err instanceof TypeError
+        ? "Could not reach AniList. Check your internet and try again."
+        : (err?.message || "AniList import failed. Try again."));
+    importProgressEl.textContent = message;
+    importSummaryEl.hidden = false;
+    importSummaryEl.innerHTML = `<p>${escapeHtml(message)}</p>`;
+    if (!cancelled) console.error("AniList import failed", err);
+  } finally {
+    importingWatched = false;
+    anilistAbortController = null;
+    doImportBtn.disabled = false;
+    syncImportTargetLabel();
+    if (anilistImportBtn) {
+      anilistImportBtn.disabled = false;
+      anilistImportBtn.textContent = "Import AniList list";
+    }
+    if (anilistUsernameEl) anilistUsernameEl.disabled = false;
+    if (anilistPlanningEl) anilistPlanningEl.disabled = false;
+    importTextEl.disabled = false;
+    if (importTargetEl) importTargetEl.disabled = false;
+    closeImportBtn.textContent = "Close";
+  }
+}
+
 function syncImportTargetLabel() {
   if (!importingWatched) {
     doImportBtn.textContent = importTargetEl && importTargetEl.value === "watching"
@@ -1601,11 +1949,19 @@ function syncImportTargetLabel() {
 if (importTargetEl) importTargetEl.addEventListener("change", syncImportTargetLabel);
 document.getElementById("importBtn").addEventListener("click", () => {
   importModal.hidden = false;
-  importTextEl.focus();
+  if (anilistUsernameEl) anilistUsernameEl.focus(); else importTextEl.focus();
 });
 doImportBtn.addEventListener("click", importAnimeList);
+if (anilistImportBtn) anilistImportBtn.addEventListener("click", importAniList);
+if (anilistUsernameEl) anilistUsernameEl.addEventListener("keydown", e => {
+  if (e.key === "Enter") { e.preventDefault(); importAniList(); }
+});
 closeImportBtn.addEventListener("click", () => {
-  if (importingWatched) { cancelImportWatched = true; closeImportBtn.textContent = "Stopping..."; }
+  if (importingWatched) {
+    cancelImportWatched = true;
+    if (anilistAbortController) anilistAbortController.abort();
+    closeImportBtn.textContent = "Stopping...";
+  }
   else importModal.hidden = true;
 });
 importModal.addEventListener("click", e => {

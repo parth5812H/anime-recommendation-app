@@ -933,3 +933,17 @@ button,a,label,.hide-watched{touch-action:manipulation;-webkit-tap-highlight-col
   .compact-toolbar .status{flex:1 1 100%;text-align:center}
   .compact-toolbar .foryou-updated{display:none}
 }
+
+/* ===== v75: AniList import ===== */
+.anilist-import{margin:0 0 14px;padding:14px;border:1px solid rgba(96,165,250,.35);
+  border-radius:14px;background:rgba(59,130,246,.10)}
+.anilist-import h3{margin:0 0 6px;font-size:16px}
+.anilist-import p{margin:0 0 10px;color:#c7d2fe;font-size:13px;line-height:1.45}
+.anilist-import input[type="text"]{margin:0}
+.anilist-planning{display:flex;align-items:flex-start;gap:9px;margin:10px 0 2px;
+  color:#e0e7ff;font-size:13.5px;line-height:1.4;cursor:pointer}
+.anilist-planning input{width:18px;height:18px;min-height:18px;flex:0 0 auto;margin:1px 0 0;padding:0;accent-color:#ec4899}
+.anilist-import-btn{background:linear-gradient(135deg,#2563eb,#06b6d4)}
+.import-divider{display:flex;align-items:center;gap:10px;margin:14px 0;color:#a5b4fc;
+  font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.import-divider::before,.import-divider::after{content:"";height:1px;flex:1;background:rgba(255,255,255,.16)}
